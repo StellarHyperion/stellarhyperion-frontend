@@ -4,6 +4,7 @@ import { CheckpointRecoveryInspector } from "./CheckpointRecoveryInspector";
 import { rememberLocalTransfer } from "../../lib/local-transfers";
 import { FeeUnavailableError } from "../../lib/relay-budget";
 import { fetchTransferByTx, localTransferMatches } from "../../api/backend";
+import { getExplorerUrl } from "../../lib/format";
 import { deliveryProofState } from "../../lib/proof-state";
 import { Dialog } from "../common/Dialog";
 
@@ -525,6 +526,8 @@ function recoveryDialogKey(checkpoint: TransferCheckpoint): string {
   return JSON.stringify([checkpointIdentity(checkpoint), checkpoint.revision ?? 0]);
 }
 
+type RecoveryDelivery = "not-indexed" | "pending" | "unverified" | "unavailable" | "delivered";
+
 function PendingTransferDialog({
   checkpoint,
   busy,
@@ -556,7 +559,7 @@ function PendingTransferDialog({
   const [cardSimError, setCardSimError] = useState<string | null>(null);
   const [reviewedIntent, setReviewedIntent] = useState<ReviewedIntentSnapshot | null>(null);
   const [cardDiff, setCardDiff] = useState<QuoteDiff | null>(null);
-  const [delivered, setDelivered] = useState(false);
+  const [delivery, setDelivery] = useState<RecoveryDelivery | null>(null);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const message = useMessages();
   const translations = useTranslations();
@@ -607,29 +610,40 @@ function PendingTransferDialog({
       ? sourceResult.status
       : visibleCurrent?.status;
   const waitingForDelivery = checkpoint.stage === "bridge" && sourceStatus === "confirmed";
+  const delivered = delivery === "delivered";
   const terminal = delivered || sourceStatus === "failed";
   const readDelivery = async (signal: AbortSignal) => {
-    const record = await fetchTransferByTx(checkpoint.txHash, signal);
-    if (
-      !signal.aborted &&
-      record &&
-      record.proofRevision?.status !== "invalidated" &&
-      localTransferMatches({ checkpoint, sourceStatus: "confirmed" }, record) &&
-      deliveryProofState(record, null) === "delivered"
-    ) {
-      setDelivered(true);
-      setConfirmingCancel(false);
-      setError(null);
+    try {
+      const record = await fetchTransferByTx(checkpoint.txHash, signal);
+      if (signal.aborted) return;
+      if (!record) {
+        setDelivery("not-indexed");
+      } else if (
+        record.proofRevision?.status === "invalidated" ||
+        !localTransferMatches({ checkpoint, sourceStatus: "confirmed" }, record)
+      ) {
+        setDelivery("unverified");
+      } else if (deliveryProofState(record, null) === "delivered") {
+        setDelivery("delivered");
+        setConfirmingCancel(false);
+        setError(null);
+      } else {
+        setDelivery(
+          record.destination.delivered ||
+            record.stage === "delivered" ||
+            record.stage === "failed" ||
+            record.stage === "parked" ||
+            record.stage === "settled"
+            ? "unverified"
+            : "pending",
+        );
+      }
+    } catch {
+      if (!signal.aborted) setDelivery("unavailable");
     }
   };
   useVisibilityPoll(
-    async (signal) => {
-      try {
-        await readDelivery(signal);
-      } catch {
-        // The last known source status stays visible while the indexer is unavailable.
-      }
-    },
+    readDelivery,
     12_000,
     60_000,
     recoveryOwner,
@@ -735,11 +749,9 @@ function PendingTransferDialog({
     } catch (cause) {
       if (active())
         setError(
-          waitingForDelivery
-            ? "Couldn’t check delivery. Try again."
-            : conversionConfirmed
-              ? message("conversionPreparationFailed", { reason: errorMessage(cause) })
-              : errorMessage(cause),
+          conversionConfirmed
+            ? message("conversionPreparationFailed", { reason: errorMessage(cause) })
+            : errorMessage(cause),
         );
     } finally {
       if (requestRef.current === controller) requestRef.current = null;
@@ -899,6 +911,17 @@ function PendingTransferDialog({
   const conversion = checkpoint.stage === "conversion";
   const canCancelBridge = conversion && sourceStatus === "confirmed";
   const reconnect = conversion && sourceStatus === "confirmed" && !sameAccount && activeDeployment;
+  const destinationName = destinationFor(checkpoint.destination).name;
+  const deliveryMessage =
+    checking || delivery === null
+      ? `Confirmed on Stellar. Checking for delivery on ${destinationName}…`
+      : delivery === "unavailable"
+        ? "Confirmed on Stellar. Hyperion couldn’t check delivery. You can check the destination wallet below."
+        : delivery === "not-indexed"
+          ? "Confirmed on Stellar. This transfer isn’t in Hyperion’s history yet. That doesn’t mean it failed."
+          : delivery === "unverified"
+            ? "Confirmed on Stellar. Hyperion couldn’t verify a matching destination payment."
+            : `Confirmed on Stellar. Delivery on ${destinationName} hasn’t been verified yet.`;
   const title = delivered
     ? "Transfer delivered"
     : sourceStatus === "failed"
@@ -910,12 +933,16 @@ function PendingTransferDialog({
           ? "Cancel this bridge?"
           : "Dismiss this saved record?"
         : waitingForDelivery
-          ? "Waiting for delivery"
+          ? delivery === "unavailable"
+            ? "Delivery status unavailable"
+            : delivery === "unverified"
+              ? "Delivery not verified"
+              : "Waiting for delivery"
           : conversion && sourceStatus === "confirmed"
             ? "Conversion complete"
             : "Check your transfer";
   const status = delivered
-    ? `Your transfer arrived on ${destinationFor(checkpoint.destination).name}.`
+    ? `Your transfer arrived on ${destinationName}.`
     : sourceStatus === "failed"
       ? "The transaction failed on Stellar. Nothing was sent to the destination."
       : confirmingCancel
@@ -929,7 +956,7 @@ function PendingTransferDialog({
               ? "This transfer was saved on an older bridge. Keep the transaction details for recovery."
               : "This transfer was saved on another network. Keep the transaction details for recovery."
             : waitingForDelivery
-              ? `Confirmed on Stellar. Waiting for funds to arrive on ${destinationFor(checkpoint.destination).name}.`
+              ? deliveryMessage
               : reconnect
                 ? "Connect the wallet you used for the conversion to continue."
                 : conversion && sourceStatus === "confirmed"
@@ -988,6 +1015,9 @@ function PendingTransferDialog({
                 else void check();
               }}
             >
+              {checking && waitingForDelivery && (
+                <LoaderCircle className={styles.spinner} size={16} aria-hidden="true" />
+              )}
               {busy
                 ? message("stopWaiting")
                 : checking
@@ -1017,6 +1047,16 @@ function PendingTransferDialog({
       >
         {status}
       </p>
+      {waitingForDelivery && !terminal && !confirmingCancel && !busy && sameNetwork && (
+        <a
+          className={styles.transactionLink}
+          href={getExplorerUrl(checkpoint.destination, "address", checkpoint.recipient)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          View destination wallet <ArrowUpRight size={14} aria-hidden="true" />
+        </a>
+      )}
       {error && (confirmingCancel || visibleCurrent?.status !== "unknown") && (
         <p role="alert" className={styles.error}>
           {error}

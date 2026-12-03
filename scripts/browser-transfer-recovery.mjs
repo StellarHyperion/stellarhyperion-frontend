@@ -65,8 +65,7 @@ for (const width of [1280, 390]) {
       txHash,
     };
     let outcome = "unknown";
-    let delivered = false;
-    let mismatchedEvidence = true;
+    let deliveryResponse = "missing";
     await page.route(
       (url) => url.hostname.includes("stellar.org") || url.hostname.includes("stellarchain.io"),
       async (route) => {
@@ -121,8 +120,15 @@ for (const width of [1280, 390]) {
       },
     );
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page.route(`**/v1/transfers/by-tx/${txHash}`, (route) =>
-      route.fulfill({
+    await page.route(`**/v1/transfers/by-tx/${txHash}`, async (route) => {
+      const response = deliveryResponse;
+      if (response === "missing") return route.fulfill({ status: 404, json: {} });
+      if (response === "unavailable") {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        return route.fulfill({ status: 503, json: {} });
+      }
+      const delivered = response !== "pending";
+      return route.fulfill({
         json: {
           stage: delivered ? "delivered" : "delivering",
           route: 1,
@@ -135,15 +141,16 @@ for (const width of [1280, 390]) {
           },
           destination: {
             chain: "sepolia",
-            recipient: mismatchedEvidence ? `0x${"b".repeat(40)}` : recipient,
+            recipient: response === "mismatch" ? `0x${"b".repeat(40)}` : recipient,
             delivered,
             txHash: `0x${"a".repeat(64)}`,
             amount: "9970000",
             decimals: 7,
           },
+          ...(response === "invalidated" ? { proofRevision: { status: "invalidated" } } : {}),
         },
-      }),
-    );
+      });
+    });
     await page.goto(base, { waitUntil: "domcontentloaded" });
     const amount = page.getByRole("textbox", { name: "Amount to send" });
     const modal = page.locator("dialog#pending-recovery");
@@ -243,11 +250,31 @@ for (const width of [1280, 390]) {
       await expect(modal.getByRole("button", { name: "Done" })).toHaveCount(0);
       if (process.env.HYPERION_TEST_INDEXER === "1") {
         const checkDelivery = modal.getByRole("button", { name: "Check delivery" });
-        delivered = true;
+        const status = modal.getByRole("status");
+        await expect(status).toContainText("isn’t in Hyperion’s history yet");
+        await expect(modal.getByRole("link", { name: "View destination wallet" })).toHaveAttribute(
+          "href",
+          `https://sepolia.etherscan.io/address/${recipient}`,
+        );
+        deliveryResponse = "unavailable";
+        await checkDelivery.click();
+        await expect(modal.getByRole("button", { name: "Checking…" })).toBeDisabled();
+        await expect(
+          modal.getByRole("heading", { name: "Delivery status unavailable" }),
+        ).toBeVisible();
+        await expect(status).toContainText("Hyperion couldn’t check delivery");
+        deliveryResponse = "pending";
+        await checkDelivery.click();
+        await expect(status).toContainText("hasn’t been verified yet");
+        deliveryResponse = "mismatch";
+        await checkDelivery.click();
+        await expect(status).toContainText("couldn’t verify a matching destination payment");
+        await expect(modal.getByRole("button", { name: "Done" })).toHaveCount(0);
+        deliveryResponse = "invalidated";
         await checkDelivery.click();
         await expect(checkDelivery).toBeEnabled();
-        await expect(modal.getByRole("heading", { name: "Waiting for delivery" })).toBeVisible();
-        mismatchedEvidence = false;
+        await expect(modal.getByRole("heading", { name: "Delivery not verified" })).toBeVisible();
+        deliveryResponse = "verified";
         await checkDelivery.click();
         await expect(modal.getByRole("heading", { name: "Transfer delivered" })).toBeVisible();
       }
