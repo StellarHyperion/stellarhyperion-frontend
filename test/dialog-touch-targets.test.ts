@@ -36,19 +36,19 @@ describe("Touch target and small screen hardening", () => {
     );
   });
 
-  it("wraps long amounts above the token selector instead of overlapping it", () => {
-    expect(bridgeCss).toMatch(/\.amountRow \{[\s\S]*?flex-wrap: wrap;/);
-    expect(bridgeCss).toContain("@media (width<=30rem) {");
-    expect(bridgeCss).toMatch(
-      /@media \(width<=30rem\) \{[\s\S]*?\.amountRow input,[\s\S]*?\.receiveAmount \{[\s\S]*?flex: 1 1 100%;/,
-    );
+  it("lets the amount shrink or wrap beside a stable token selector on small screens", () => {
+    expect(bridgeCss).toMatch(/\.amountRow input \{[^}]*min-width: 0;[^}]*flex: 1;/);
+    expect(bridgeCss).toMatch(/\.receiveAmount \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere;/);
+    expect(bridgeCss).toMatch(/\.tokenSelector \{[^}]*flex-shrink: 0;/);
   });
 
   it("keeps an explicit cancel control beside every review primary action", () => {
-    const reviews = bridge.match(/<ReviewDialog/g) ?? [];
+    const reviews = bridge.match(/<ReviewDialog[\s\S]*?<\/ReviewDialog>/g) ?? [];
     expect(reviews).toHaveLength(2);
-    expect(bridge.match(/footer=\{/g) ?? []).toHaveLength(2);
-    expect(bridge.match(/>\s*Cancel\s*</g) ?? []).toHaveLength(2);
+    for (const review of reviews) {
+      expect(review).toContain("footer={");
+      expect(review).toMatch(/>\s*Cancel\s*</);
+    }
     expect(picker).toContain("footer?: ReactNode");
   });
 });

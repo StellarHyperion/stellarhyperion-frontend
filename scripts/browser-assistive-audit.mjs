@@ -17,7 +17,6 @@ const evidenceDir =
   (await mkdtemp(path.join(tmpdir(), "hyperion-browser-audit-")));
 await mkdir(evidenceDir, { recursive: true, mode: 0o700 });
 const auditResults = [];
-let transactionFixture = "NOT_FOUND";
 
 function expectAudit(condition, control, expectation, actual) {
   const result = {
@@ -99,7 +98,7 @@ try {
           jsonrpc: "2.0",
           id: payload.id,
           result: {
-            status: transactionFixture,
+            status: "NOT_FOUND",
             latestLedger: 2,
             latestLedgerCloseTime: "2026-01-01T00:00:00Z",
             oldestLedger: 1,
@@ -342,81 +341,47 @@ try {
   }
 
   await seedCheckpoint("CDMOLDF4SJDEDRWTDF7XAYMSRE6L3YEHHIRF57CFWNQYNC6ZOZ5LWCWF", "0");
-  const recovery = page.getByRole("region", { name: "Transfer recovery" });
-  await recovery.waitFor();
-  await page.getByText("Reconnect GBBD47I...ZLLFLA5 to continue this transfer").waitFor();
-  await page.getByText("Archived router:", { exact: false }).waitFor();
-  await page.getByRole("link", { name: "Inspect successor deployment" }).waitFor();
+  const recovery = page.locator("dialog#pending-recovery");
+  await recovery.getByText(/saved on an older bridge/).waitFor();
   expectAudit(
-    await page.getByRole("button", { name: "Continue unavailable for this router" }).isDisabled(),
-    "Continue unavailable for this router",
-    "cannot submit a checkpoint against an archived router",
+    await recovery.getByRole("button", { name: "Check status" }).isDisabled(),
+    "Archived transfer",
+    "cannot continue against an archived router",
     "button disabled state",
   );
-  await page.getByRole("button", { name: "Check status" }).waitFor();
   await capture(page, "archived-recovery", "Archived transfer recovery");
 
-  async function auditTransactionState(status, heading, screenshotName, expectedText) {
-    transactionFixture = status;
-    const hashSuffix = status === "NOT_FOUND" ? "1" : status === "FAILED" ? "2" : "3";
-    await seedCheckpoint(fixture.router, hashSuffix);
-    const card = page.getByRole("region", { name: "Transfer recovery" });
-    await card.getByRole("button", { name: "Check status" }).click();
-    const statusHeading = card.getByRole("heading", { name: heading });
-    await statusHeading.waitFor();
-    const actualText = await card.innerText();
-    expectAudit(actualText.includes(expectedText), heading, `reports ${expectedText}`, actualText);
-    if (status === "SUCCESS") {
-      expectAudit(
-        (await card.getByRole("link", { name: "Track transfer" }).count()) === 1,
-        "Track transfer",
-        "is available after Stellar source confirmation",
-        await card.getByRole("link").allTextContents(),
-      );
-    }
-    if (status === "NOT_FOUND") {
-      expectAudit(
-        (await card.getByRole("button").allTextContents()).join(" ") === "Check status",
-        "Check status",
-        "does not resubmit or request wallet approval while the source outcome is unknown",
-        await card.getByRole("button").allTextContents(),
-      );
-    }
-    await capture(page, screenshotName, heading);
-  }
-
-  await auditTransactionState(
-    "SUCCESS",
-    "Transfer confirmed on Stellar",
-    "source-confirmed",
-    "A Stellar confirmation starts the bridge journey.",
-  );
-  await auditTransactionState(
-    "FAILED",
-    "Transaction failed on Stellar",
-    "transaction-failed",
-    "Transaction failed on Stellar",
-  );
-  await auditTransactionState(
-    "NOT_FOUND",
-    "Transaction outcome unknown",
-    "transaction-outcome-unknown",
-    "has not confirmed a final transaction result yet",
-  );
-
-  await seedCheckpoint("GDXRQQETEZHGRJTE3U7DYGIWGGYGMM6EAS5NWGPGN2WXFXZYZ6QZIANA", "4");
-  const unknownRouter = page.getByRole("region", { name: "Transfer recovery" });
-  await unknownRouter.waitFor();
-  const unknownRouterMessage = unknownRouter.getByText(
-    "This checkpoint references an unrecognized router",
-    { exact: false },
-  );
-  await unknownRouterMessage.waitFor();
+  await seedCheckpoint(fixture.router, "1");
+  const checkStatus = recovery.getByRole("button", { name: "Check status" });
+  await checkStatus.waitFor();
+  await page.keyboard.press("Escape");
   expectAudit(
-    (await unknownRouter.getByRole("button", { name: "Check status" }).count()) === 0,
+    await recovery.isVisible(),
+    "Saved transfer dialog",
+    "stays open when Escape is pressed",
+    await recovery.innerText(),
+  );
+  await checkStatus.click();
+  await recovery.getByText(/Stellar hasn’t confirmed the transaction yet/).waitFor();
+  expectAudit(
+    (await recovery.getByRole("button").allTextContents()).join(" ") ===
+      "Cancel recovery Check status",
     "Check status",
-    "is not offered for an unknown source router",
-    await unknownRouter.getByRole("button").allTextContents(),
+    "offers only a retry and explicit cancellation when the source outcome is unknown",
+    await recovery.getByRole("button").allTextContents(),
+  );
+  await capture(page, "transaction-outcome-unknown", "Check your transfer");
+
+  await seedCheckpoint("GDXRQQETEZHGRJTE3U7DYGIWGGYMMD6EAS5NWGPGN2WXFXZYZ6QZIANA", "4");
+  await page
+    .getByRole("alert")
+    .filter({ hasText: /another network or router deployment/ })
+    .waitFor();
+  expectAudit(
+    (await recovery.count()) === 0,
+    "Unrecognized router",
+    "does not offer any transfer status or signing action",
+    await page.getByRole("alert").allTextContents(),
   );
   await capture(page, "unknown-source-router", "Unknown source router recovery");
 

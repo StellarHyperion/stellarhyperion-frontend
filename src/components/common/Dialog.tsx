@@ -5,14 +5,16 @@ import styles from "../bridge/AssetPicker.module.css";
 import { usePrefersReducedMotion } from "./motion";
 
 export function Dialog({
+  id,
   title,
   onClose,
   children,
   footer,
   placement = "center",
 }: {
+  id?: string;
   title: string;
-  onClose: () => void;
+  onClose?: () => void;
   children: ReactNode;
   /** Persistent actions. They stay outside the scroll region so they remain reachable. */
   footer?: ReactNode;
@@ -44,6 +46,7 @@ export function Dialog({
 
   return (
     <dialog
+      id={id}
       ref={ref}
       className={styles.dialog}
       data-placement={placement}
@@ -53,7 +56,7 @@ export function Dialog({
       onCancel={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        onClose();
+        onClose?.();
       }}
       onKeyDown={(event) => {
         const dialog = event.currentTarget;
@@ -96,7 +99,7 @@ export function Dialog({
         }
       }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) onClose?.();
       }}
     >
       <div className={styles.content}>
@@ -104,9 +107,11 @@ export function Dialog({
           <h2 ref={heading} id={titleId} tabIndex={-1}>
             {title}
           </h2>
-          <button type="button" aria-label={`Close ${title}`} onClick={onClose}>
-            <X size={19} />
-          </button>
+          {onClose && (
+            <button type="button" aria-label={`Close ${title}`} onClick={onClose}>
+              <X size={19} />
+            </button>
+          )}
         </div>
         <div className={styles.body}>{children}</div>
       </div>

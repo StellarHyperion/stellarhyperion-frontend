@@ -23,7 +23,12 @@ async function checkInvalidColor(locator) {
 
 try {
   for (const width of [1280, 390]) {
-    const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: "light" });
+    const page = await browser.newPage({
+      viewport: { width, height: 900 },
+      colorScheme: "light",
+      hasTouch: width === 390,
+      reducedMotion: width === 390 ? "reduce" : "no-preference",
+    });
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.addInitScript((address) => {
@@ -115,13 +120,41 @@ try {
     await amount.fill("1.25");
     await expect(amount).toHaveAttribute("aria-invalid", "false");
     await expect(bridge.locator('[data-invalid="true"]')).toHaveCount(0);
+    await expect(recipient).toHaveAccessibleDescription(/wallet address on Ethereum Sepolia/);
+    const estimate = bridge.getByRole("status", { name: "Minimum received" });
+    await expect(estimate).toHaveText("Getting a quote…", { timeout: 20_000 });
+    const indicator = estimate.locator("svg");
+    if (width === 390) {
+      await expect(indicator).toHaveCSS("animation-name", "none");
+    } else {
+      await expect.poll(() => indicator.evaluate((node) => node.getAnimations().length)).toBe(1);
+      const firstTransform = await indicator.evaluate((node) => getComputedStyle(node).transform);
+      await expect
+        .poll(() => indicator.evaluate((node) => getComputedStyle(node).transform))
+        .not.toBe(firstTransform);
+    }
+    await expect(recipient).toHaveValue("");
+    await expect(review).toBeDisabled();
     await recipient.fill("0x123");
     await expect(recipient).toHaveAttribute("aria-invalid", "true");
     await checkInvalidColor(recipient);
     await expect(review).toBeDisabled();
+    const balanceShortcuts = bridge.getByRole("button", { name: "Balance shortcuts" });
+    const shortcuts = bridge.getByRole("group", { name: "Use spendable balance" });
+    await expect(shortcuts).toBeHidden();
+    for (const label of ["25%", "50%", "75%", "Max"]) {
+      if (width === 390) await balanceShortcuts.tap();
+      else await balanceShortcuts.hover();
+      await expect(shortcuts).toBeVisible();
+      await shortcuts.getByRole("button", { name: label, exact: true }).click();
+      await expect(amount).toBeFocused();
+      await expect(shortcuts).toBeHidden();
+      if (label === "25%") await expect(amount).toHaveValue("2498.5936169");
+      if (label === "Max") await expect(amount).toHaveValue("9994.3744676");
+    }
     assert.deepEqual(errors, []);
     console.log(
-      `${width}px: dark default, wallet network selector, and lean bridge fields verified.`,
+      `${width}px: wallet network, lean bridge fields, quote motion, and exact balance shortcuts verified.`,
     );
     await page.close();
   }

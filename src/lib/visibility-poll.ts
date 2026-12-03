@@ -8,6 +8,7 @@ export function useVisibilityPoll(
   hiddenInterval = Math.max(visibleInterval * 6, 60_000),
   scope = "",
   initialDelay?: number,
+  enabled = true,
 ) {
   const callbackRef = useRef(callback);
   useLayoutEffect(() => {
@@ -15,6 +16,7 @@ export function useVisibilityPoll(
   }, [callback]);
   const [refreshing, setRefreshing] = useState(false);
   useEffect(() => {
+    if (!enabled) return;
     const budget = createVisibilityPollBudget({
       callback: (signal) => callbackRef.current(signal),
       visible: () => document.visibilityState === "visible",
@@ -28,6 +30,6 @@ export function useVisibilityPoll(
       budget.stop();
       document.removeEventListener("visibilitychange", budget.visibilityChanged);
     };
-  }, [hiddenInterval, visibleInterval, scope, initialDelay]);
-  return refreshing;
+  }, [enabled, hiddenInterval, visibleInterval, scope, initialDelay]);
+  return enabled && refreshing;
 }

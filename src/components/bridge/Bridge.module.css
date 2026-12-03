@@ -84,6 +84,12 @@
   gap: 5px;
   font-size: 0.6875rem;
 }
+.fieldHeading > label,
+.receivePanel .fieldHeading > span:first-child {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
 .chainDot {
   width: 5px;
   height: 5px;
@@ -92,8 +98,7 @@
 }
 .amountRow {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   min-width: 0;
 }
@@ -117,14 +122,14 @@
   color: var(--text-secondary);
   opacity: 1;
 }
-.maxSpend {
+.amountShortcuts button {
   border: 1px solid var(--edge-color-strong);
   border-radius: 999px;
-  min-block-size: var(--tap-target);
-  min-inline-size: var(--tap-target);
-  padding: 4px 10px;
-  background: var(--surface-raised);
-  color: var(--text-secondary);
+  min-block-size: 32px;
+  min-inline-size: 36px;
+  padding: 3px 7px;
+  background: color-mix(in srgb, var(--bridge-action) 48%, var(--surface-raised));
+  color: var(--text-primary);
   font: inherit;
   font-size: 0.75rem;
   font-weight: 500;
@@ -134,11 +139,11 @@
     background var(--motion-state),
     color var(--motion-state);
 }
-.maxSpend:hover:not(:disabled) {
+.amountShortcuts button:hover:not(:disabled) {
   background: var(--surface-well);
   color: var(--text-primary);
 }
-.maxSpend:disabled {
+.amountShortcuts button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -182,7 +187,8 @@
 }
 .sourceToken {
   display: grid;
-  justify-items: center;
+  justify-items: end;
+  max-inline-size: 54%;
   gap: 4px;
   min-inline-size: 0;
 }
@@ -193,6 +199,48 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+.sendPanel {
+  position: relative;
+  --shortcuts-offset: 14px;
+}
+.sourceNetwork {
+  min-block-size: 32px;
+}
+.sendPanel[data-quick-amounts="open"] .sourceNetwork {
+  visibility: hidden;
+}
+.balanceTrigger {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 5px;
+  min-block-size: 26px;
+  text-align: end;
+  padding: 0 2px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.balanceTrigger:hover,
+.balanceTrigger[aria-expanded="true"] {
+  color: var(--text-primary);
+}
+.balanceTrigger svg {
+  flex: none;
+}
+.amountShortcuts:not([hidden]) {
+  display: flex;
+  position: absolute;
+  inset-block-start: var(--shortcuts-offset);
+  inset-inline-end: var(--shortcuts-offset);
+  gap: 4px;
+}
+@media (pointer: coarse) {
+  .amountShortcuts button,
+  .balanceTrigger {
+    min-block-size: 36px;
+  }
+}
 .connector {
   position: relative;
   display: grid;
@@ -200,7 +248,7 @@
   width: 34px;
   height: 34px;
   border: 4px solid var(--surface-raised);
-  border-radius: 12px;
+  border-radius: 50%;
   background: var(--surface-well);
   color: var(--leg-origin);
   justify-self: center;
@@ -466,21 +514,14 @@
   max-width: 14rem;
   overflow-wrap: anywhere;
 }
-.spinner {
-  animation: spin 1.2s linear infinite;
-}
-.skeleton {
-  flex: 1;
-  height: 36px;
-  border-radius: 8px;
-  background: linear-gradient(
-    100deg,
-    var(--surface-well) 20%,
-    color-mix(in srgb, var(--graphic-muted) 30%, var(--surface-well)) 50%,
-    var(--surface-well) 80%
-  );
-  background-size: 200% 100%;
-  animation: sweep 1.5s ease-in-out infinite;
+.quoteLoading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 2.6em;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  letter-spacing: normal;
 }
 .routeDetails {
   border: 1px solid var(--edge-color);
@@ -673,6 +714,13 @@
   flex-shrink: 0;
   color: var(--leg-origin);
 }
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: spin 0.9s linear infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+}
 .support {
   border-top: 1px solid var(--edge-color);
   padding-top: 14px;
@@ -806,42 +854,6 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
-.pending {
-  display: grid;
-  min-width: 0;
-  max-width: 100%;
-  gap: 12px;
-  padding: 20px;
-  border: 1px solid var(--leg-destination);
-  border-radius: 24px;
-  background: var(--surface-raised);
-  font-size: 0.8125rem;
-  line-height: 1.6;
-}
-.pending > * {
-  min-width: 0;
-}
-.pendingTitle {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  color: var(--leg-destination);
-}
-.pendingTitle h2 {
-  min-width: 0;
-  font-size: 0.9375rem;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-.pending > p {
-  color: var(--text-secondary);
-}
-.pending a {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: fit-content;
-}
 .transactionLink {
   font-family: var(--face-mono);
   font-size: 0.75rem;
@@ -851,13 +863,6 @@
   gap: 8px;
   font-size: 0.75rem;
   color: var(--text-secondary);
-}
-.transactionIdentityLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--face-mono);
-  font-size: 0.6875rem;
 }
 .transactionIdentityValue {
   display: flex;
@@ -929,10 +934,6 @@
   margin-block: 10px;
   color: var(--leg-origin);
 }
-.pending .secondary {
-  min-height: 44px;
-  width: 100%;
-}
 .routeDetails summary::-webkit-details-marker,
 .support summary::-webkit-details-marker {
   display: none;
@@ -958,11 +959,6 @@
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-@keyframes sweep {
-  to {
-    background-position: -200% 0;
   }
 }
 @media (width<=40rem) {
@@ -996,12 +992,14 @@
   }
 }
 @media (width<=26rem) {
-  .panel,
-  .pending {
+  .panel {
     padding: 14px;
   }
   .assetPanel {
     padding: 12px;
+  }
+  .sendPanel {
+    --shortcuts-offset: 12px;
   }
   .amountRow input,
   .receiveAmount {
@@ -1051,15 +1049,7 @@
   color: var(--text-secondary);
 }
 
-/*
- * 30rem and below covers a small phone and a 640 pixel window at 200 percent zoom. The amount
- * gets its own line so a long figure never sits on top of Max or the token selector.
- */
 @media (width<=30rem) {
-  .amountRow input,
-  .receiveAmount {
-    flex: 1 1 100%;
-  }
   .receiveAmount {
     font-size: 1.75rem;
   }
