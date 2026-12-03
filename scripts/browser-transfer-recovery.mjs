@@ -145,6 +145,12 @@ for (const width of [1280, 390]) {
       }),
     );
     await page.goto(base, { waitUntil: "domcontentloaded" });
+    const amount = page.getByRole("textbox", { name: "Amount to send" });
+    const modal = page.locator("dialog#pending-recovery");
+    const resume = page.getByRole("button", { name: "Check saved record" });
+    await expect(amount).toBeEnabled();
+    await expect(modal).toHaveCount(0);
+    await expect(resume).toHaveCount(0);
     const raw = JSON.stringify(checkpoint);
     await page.evaluate(
       ([key, value]) => {
@@ -153,7 +159,10 @@ for (const width of [1280, 390]) {
       },
       [checkpointKey, raw],
     );
-    const modal = page.locator("dialog#pending-recovery");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(resume).toBeVisible();
+    await expect(modal).toHaveCount(0);
+    await resume.click();
     const check = modal.getByRole("button", { name: "Check status" });
     await expect(check).toBeFocused();
     await expect(modal.getByText(txHash, { exact: true })).toBeHidden();
@@ -163,20 +172,70 @@ for (const width of [1280, 390]) {
     await expect(modal).toBeVisible();
     await check.click();
     await expect(modal.getByRole("status")).toContainText("hasn’t confirmed");
-    await modal.getByRole("button", { name: "Cancel recovery" }).click();
-    await modal.getByRole("button", { name: "Keep checking" }).click();
-    await expect(check).toBeFocused();
-    await modal.getByRole("button", { name: "Cancel recovery" }).click();
-    await modal.getByRole("button", { name: "Stop recovery" }).click();
-    const resume = page.getByRole("button", { name: "Resume saved transfer" });
-    await expect(modal).toHaveCount(0);
-    await expect(resume).toBeFocused();
-    await expect(page.getByRole("textbox", { name: "Amount to send" })).toBeDisabled();
-    assert.equal(await page.evaluate((key) => localStorage.getItem(key), checkpointKey), raw);
-    await resume.click();
+    await modal.getByRole("button", { name: "Dismiss saved record" }).click();
+    await modal.getByRole("button", { name: "Go back" }).click();
     await expect(check).toBeFocused();
     await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(resume).toBeVisible();
+    await expect(modal).toHaveCount(0);
+    await expect(amount).toBeDisabled();
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), checkpointKey), raw);
+    await page.getByRole("link", { name: "Recover", exact: true }).click();
+    await page.getByRole("link", { name: "Check saved transfer" }).click();
     await expect(check).toBeFocused();
+    await expect(page).not.toHaveURL(/#pending-recovery/);
+
+    const otherTab = await context.newPage();
+    await otherTab.goto(base, { waitUntil: "domcontentloaded" });
+    const replaced = JSON.stringify({ ...checkpoint, txHash: "f".repeat(64) });
+    await otherTab.evaluate(
+      ([key, value]) => localStorage.setItem(key, value),
+      [checkpointKey, replaced],
+    );
+    await expect(modal).toHaveCount(0);
+    await expect(resume).toBeVisible();
+    await resume.click();
+    await modal.getByText("Transaction details", { exact: true }).click();
+    await expect(modal.getByText("f".repeat(64), { exact: true })).toBeVisible();
+    await modal.getByRole("button", { name: "Dismiss saved record" }).click();
+    await otherTab.evaluate(async () => {
+      await new Promise((ready) => {
+        void navigator.locks.request("hyperion.testnet.transfer-signing", () => {
+          return new Promise((release) => {
+            window.__releaseSigning = release;
+            ready();
+          });
+        });
+      });
+    });
+    const dismiss = modal.getByRole("button", { name: "Dismiss record", exact: true });
+    await dismiss.click();
+    await expect(modal.getByRole("alert")).toHaveText(/still in progress/);
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), checkpointKey), replaced);
+    await otherTab.evaluate(() => window.__releaseSigning());
+    await dismiss.click();
+    await expect(modal).toHaveCount(0);
+    await expect(amount).toBeFocused();
+    assert.equal(
+      await page.evaluate(
+        (key) => localStorage.getItem(key),
+        `${checkpointKey}.dismissed.${"f".repeat(64)}.0`,
+      ),
+      replaced,
+    );
+    await otherTab.close();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(amount).toBeEnabled();
+    await expect(resume).toHaveCount(0);
+    await expect(modal).toHaveCount(0);
+    await page.evaluate(
+      ([key, value]) => {
+        localStorage.setItem(key, value);
+        window.dispatchEvent(new Event("hyperion:pending-transfer"));
+      },
+      [checkpointKey, raw],
+    );
+    await resume.click();
     outcome = width === 390 ? "failed" : "confirmed";
     await check.click();
     if (outcome === "confirmed") {
@@ -201,7 +260,7 @@ for (const width of [1280, 390]) {
     }
     assert.deepEqual(errors, []);
     console.log(
-      `${width}px: modal dismissal, explicit cancellation, saved state, and ${outcome} source verified.`,
+      `${width}px: clean visit, explicit recovery, stale dismissal, cross-tab safety, and ${outcome} source verified.`,
     );
   } finally {
     await context.close();

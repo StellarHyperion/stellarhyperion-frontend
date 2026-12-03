@@ -342,10 +342,12 @@ try {
     );
     window.dispatchEvent(new Event("hyperion:pending-transfer"));
   }, router);
+  const savedRecord = page.getByRole("button", { name: "Check saved record" });
+  await savedRecord.click();
   await page.getByRole("dialog", { name: "Check your transfer" }).waitFor();
   await page
     .getByText(
-      "We can’t tell yet whether Stellar received your transaction. Check its status before sending again.",
+      "This browser saved a record, but that doesn’t mean a transfer was sent. Check its status or dismiss it.",
     )
     .waitFor();
   await page.getByRole("button", { name: "Check status" }).waitFor();
@@ -353,18 +355,16 @@ try {
     localStorage.getItem("hyperion.testnet.pending-transfer"),
   );
   await page.reload({ waitUntil: "networkidle" });
-  await page.getByRole("dialog", { name: "Check your transfer" }).waitFor();
+  await savedRecord.waitFor();
+  assert.equal(await page.locator("dialog#pending-recovery").count(), 0);
   assert.equal(
     await page.evaluate(() => localStorage.getItem("hyperion.testnet.pending-transfer")),
     checkpointBeforeNavigation,
   );
-  await page.waitForFunction(() => document.activeElement?.id === "pending-recovery-action");
-  await page.getByRole("button", { name: "Cancel recovery", exact: true }).click();
-  await page.getByRole("button", { name: "Stop recovery", exact: true }).click();
   await page.getByRole("link", { name: "Activity" }).click();
   await page.getByRole("heading", { name: "Transfer history" }).waitFor();
   await page.getByRole("link", { name: "Recover", exact: true }).click();
-  const resume = page.getByRole("link", { name: "Resume saved transfer" });
+  const resume = page.getByRole("link", { name: "Check saved transfer" });
   assert.equal(await resume.getAttribute("href"), "/#pending-recovery");
   await resume.click();
   await page.getByRole("dialog", { name: "Check your transfer" }).waitFor();
@@ -383,6 +383,8 @@ try {
     );
   });
   const changedRecovery = page.getByRole("dialog", { name: "Check your transfer" });
+  await changedRecovery.waitFor({ state: "hidden" });
+  await savedRecord.click();
   await changedRecovery.getByText("Transaction details", { exact: true }).click();
   await changedRecovery.getByText("f".repeat(64), { exact: true }).waitFor();
   await otherTab.close();
@@ -398,6 +400,7 @@ try {
     }, checkpointBeforeNavigation);
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.goto(origin, { waitUntil: "networkidle" });
+    await savedRecord.click();
     await page.getByRole("dialog", { name: "Check your transfer" }).waitFor();
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
@@ -418,8 +421,8 @@ try {
       actionBounds && actionBounds.x >= 0 && actionBounds.x + actionBounds.width <= viewport.width,
       `Recovery action fits the viewport at ${viewport.label}`,
     );
-    await recovery.getByRole("button", { name: "Cancel recovery", exact: true }).click();
-    await page.getByRole("button", { name: "Stop recovery", exact: true }).click();
+    await recovery.getByRole("button", { name: "Dismiss saved record", exact: true }).click();
+    await page.getByRole("button", { name: "Dismiss record", exact: true }).click();
     await page.evaluate(() => {
       localStorage.removeItem("hyperion.testnet.pending-transfer");
       window.dispatchEvent(new Event("hyperion:pending-transfer"));
@@ -599,6 +602,7 @@ try {
       );
       window.dispatchEvent(new Event("hyperion:pending-transfer"));
     }, router);
+    await savedRecord.click();
     const recovery = page.getByRole("dialog", { name: "Check your transfer" });
     await recovery.waitFor();
     await recovery.getByText("Transaction details", { exact: true }).click();

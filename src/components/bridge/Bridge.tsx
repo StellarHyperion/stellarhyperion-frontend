@@ -86,6 +86,7 @@ import {
   acquireOperationOwnership,
   getOperationOwnership,
   commitCheckpoint,
+  dismissCheckpoint,
   useCheckpointStorageError,
   assertCheckpointStorage,
   useTransferCheckpoint,
@@ -520,20 +521,24 @@ function ConversionDetails({ conversion }: { conversion: NonNullable<TradeQuote[
   );
 }
 
+function recoveryDialogKey(checkpoint: TransferCheckpoint): string {
+  return JSON.stringify([checkpointIdentity(checkpoint), checkpoint.revision ?? 0]);
+}
+
 function PendingTransferDialog({
   checkpoint,
   busy,
   sourceResult,
   onStopWaiting,
-  onCancel,
+  onAdvance,
   onReset,
 }: {
   checkpoint: TransferCheckpoint;
   busy: boolean;
   sourceResult: TransactionResult | null;
   onStopWaiting: (() => void) | undefined;
-  onCancel: () => void;
-  onReset: () => Promise<void>;
+  onAdvance: (checkpoint: TransferCheckpoint) => void;
+  onReset: (dismiss?: boolean) => Promise<void>;
 }) {
   const wallet = useStellarWallet();
   const [checking, setChecking] = useState(false);
@@ -826,7 +831,10 @@ function PendingTransferDialog({
               { ...checkpoint, stage: "bridge", txHash: hash },
               checkpoint,
             );
-            if (saved) await rememberLocalTransfer({ checkpoint: saved, sourceStatus: "unknown" });
+            if (saved) {
+              onAdvance(saved);
+              await rememberLocalTransfer({ checkpoint: saved, sourceStatus: "unknown" });
+            }
           },
         },
         cardSimulation,
@@ -871,16 +879,17 @@ function PendingTransferDialog({
       setChecking(false);
     }
   };
-  const resetRecovered = async () => {
+  const resetRecovered = async (dismiss = false) => {
     if (checking || busy || requestRef.current) return;
     setChecking(true);
+    setError(null);
     try {
       if (
         checkpoint.stage === "bridge" &&
         (sourceStatus === "confirmed" || sourceStatus === "failed")
       )
         await rememberLocalTransfer({ checkpoint, sourceStatus });
-      await onReset();
+      await onReset(dismiss);
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -899,7 +908,7 @@ function PendingTransferDialog({
       : confirmingCancel
         ? canCancelBridge
           ? "Cancel this bridge?"
-          : "Cancel recovery?"
+          : "Dismiss this saved record?"
         : waitingForDelivery
           ? "Waiting for delivery"
           : conversion && sourceStatus === "confirmed"
@@ -912,7 +921,7 @@ function PendingTransferDialog({
       : confirmingCancel
         ? canCancelBridge
           ? "The conversion is complete. Your USDC stays in your Stellar wallet and won’t be sent."
-          : "This closes recovery, not the Stellar transaction. A new transfer stays blocked until you resolve this one."
+          : "This lets you start a new transfer. It does not cancel anything already sent to Stellar. Check your wallet activity before retrying the same transfer."
         : busy
           ? "Waiting for Stellar to confirm your transaction."
           : !sameNetwork
@@ -928,8 +937,8 @@ function PendingTransferDialog({
                     ? "Your USDC is ready. Review the bridge to send it to the destination."
                     : "The USDC is in your wallet. This saved transfer uses an older route and can’t be continued here."
                   : visibleCurrent?.status === "unknown"
-                    ? "Stellar hasn’t confirmed the transaction yet. Check again before sending another transfer."
-                    : "We can’t tell yet whether Stellar received your transaction. Check its status before sending again.";
+                    ? "Stellar hasn’t confirmed this transaction. Check again, or dismiss the record if you weren’t expecting a transfer."
+                    : "This browser saved a record, but that doesn’t mean a transfer was sent. Check its status or dismiss it.";
   return (
     <Dialog
       id="pending-recovery"
@@ -942,16 +951,20 @@ function PendingTransferDialog({
               className={styles.secondary}
               disabled={checking}
               onClick={() => {
-                if (!confirmingCancel) setConfirmingCancel(true);
-                else if (canCancelBridge) void resetRecovered();
-                else onCancel();
+                if (!confirmingCancel) {
+                  setError(null);
+                  setConfirmingCancel(true);
+                } else if (canCancelBridge) void resetRecovered();
+                else void resetRecovered(true);
               }}
             >
               {confirmingCancel
                 ? canCancelBridge
                   ? "Cancel bridge"
-                  : "Stop recovery"
-                : "Cancel recovery"}
+                  : "Dismiss record"
+                : canCancelBridge
+                  ? "Cancel recovery"
+                  : "Dismiss saved record"}
             </button>
           )}
           {(!busy || onStopWaiting) && (
@@ -982,7 +995,7 @@ function PendingTransferDialog({
                   : terminal
                     ? "Done"
                     : confirmingCancel
-                      ? "Keep checking"
+                      ? "Go back"
                       : reconnect
                         ? "Connect wallet"
                         : waitingForDelivery
@@ -1004,7 +1017,7 @@ function PendingTransferDialog({
       >
         {status}
       </p>
-      {!confirmingCancel && error && visibleCurrent?.status !== "unknown" && (
+      {error && (confirmingCancel || visibleCurrent?.status !== "unknown") && (
         <p role="alert" className={styles.error}>
           {error}
         </p>
@@ -1161,9 +1174,29 @@ export function Bridge() {
   const runtime = useRuntimeCapabilities();
   const wallet = useStellarWallet();
   const checkpoint = useTransferCheckpoint();
-  const [pausedRecovery, setPausedRecovery] = useState<string | null>(null);
-  const recoveryIdentity = checkpoint ? checkpointIdentity(checkpoint) : null;
-  const recoveryPaused = recoveryIdentity !== null && pausedRecovery === recoveryIdentity;
+  const [openedRecovery, setOpenedRecovery] = useState<string | null>(null);
+  const recoveryKey = checkpoint ? recoveryDialogKey(checkpoint) : null;
+  const recoveryOpen = recoveryKey !== null && openedRecovery === recoveryKey;
+  useEffect(() => {
+    if (!recoveryKey) return;
+    let frame: number;
+    const openFromRecover = () => {
+      if (window.location.hash !== "#pending-recovery") return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (window.location.hash !== "#pending-recovery") return;
+        const { pathname, search } = window.location;
+        window.history.replaceState(window.history.state, "", `${pathname}${search}`);
+        setOpenedRecovery(recoveryKey);
+      });
+    };
+    openFromRecover();
+    window.addEventListener("hashchange", openFromRecover);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", openFromRecover);
+    };
+  }, [recoveryKey]);
   const checkpointStorageError = useCheckpointStorageError();
   const [source, setSource] = useState<SourceAsset>(USDC);
   const [destination, setDestination] = useState<DestinationKey>("sepolia");
@@ -1745,10 +1778,12 @@ export function Bridge() {
       getCurrentAccount: () => liveReview.current.account ?? null,
       isSuperseded,
       onSigned: async (hash) => {
-        await commitCheckpoint(pending("conversion", hash));
+        const saved = await commitCheckpoint(pending("conversion", hash));
+        if (saved) setOpenedRecovery(recoveryDialogKey(saved));
       },
       onAccountSwitch: async (hash) => {
-        await commitCheckpoint(pending("conversion", hash));
+        const saved = await commitCheckpoint(pending("conversion", hash));
+        if (saved) setOpenedRecovery(recoveryDialogKey(saved));
       },
     };
     const bridgeReconcile: SubmissionReconciliation = {
@@ -1758,11 +1793,17 @@ export function Bridge() {
       isSuperseded,
       onSigned: async (hash) => {
         const saved = await commitCheckpoint(pending("bridge", hash));
-        if (saved) await rememberLocalTransfer({ checkpoint: saved, sourceStatus: "unknown" });
+        if (saved) {
+          setOpenedRecovery(recoveryDialogKey(saved));
+          await rememberLocalTransfer({ checkpoint: saved, sourceStatus: "unknown" });
+        }
       },
       onAccountSwitch: async (hash) => {
         const saved = await commitCheckpoint(pending("bridge", hash));
-        if (saved) await rememberLocalTransfer({ checkpoint: saved, sourceStatus: "unknown" });
+        if (saved) {
+          setOpenedRecovery(recoveryDialogKey(saved));
+          await rememberLocalTransfer({ checkpoint: saved, sourceStatus: "unknown" });
+        }
       },
     };
     try {
@@ -1834,9 +1875,11 @@ export function Bridge() {
       setPhase(null);
     }
   };
-  const reset = async () => {
+  const reset = async (dismiss = false) => {
     if (!checkpoint) return;
-    await commitCheckpoint(null, checkpoint);
+    if (dismiss) await dismissCheckpoint(checkpoint);
+    else await commitCheckpoint(null, checkpoint);
+    setOpenedRecovery(null);
     setResult(null);
     setError(null);
     clearReview();
@@ -1939,7 +1982,7 @@ export function Bridge() {
 
   return (
     <>
-      {checkpoint && !recoveryPaused && (
+      {checkpoint && recoveryOpen && (
         <PendingTransferDialog
           key={JSON.stringify([checkpoint, wallet.address])}
           checkpoint={checkpoint}
@@ -1948,9 +1991,8 @@ export function Bridge() {
           onStopWaiting={
             busy && phase === "pending" ? () => waitController.current?.abort() : undefined
           }
-          onCancel={() => {
-            setPausedRecovery(recoveryIdentity);
-            requestAnimationFrame(() => document.getElementById("pending-recovery")?.focus());
+          onAdvance={(saved) => {
+            setOpenedRecovery(recoveryDialogKey(saved));
           }}
           onReset={reset}
         />
@@ -2327,14 +2369,14 @@ export function Bridge() {
         )}
         {checkpoint ? (
           <button
-            id={recoveryPaused ? "pending-recovery" : undefined}
+            id={recoveryOpen ? undefined : "pending-recovery"}
             type="button"
             className={styles.primary}
             onClick={() => {
-              setPausedRecovery(null);
+              setOpenedRecovery(recoveryKey);
             }}
           >
-            Resume saved transfer <ArrowRight size={18} aria-hidden="true" />
+            Check saved record <ArrowRight size={18} aria-hidden="true" />
           </button>
         ) : !wallet.isConnected ? (
           <button

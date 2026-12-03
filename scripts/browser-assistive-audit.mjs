@@ -342,6 +342,8 @@ try {
 
   await seedCheckpoint("CDMOLDF4SJDEDRWTDF7XAYMSRE6L3YEHHIRF57CFWNQYNC6ZOZ5LWCWF", "0");
   const recovery = page.locator("dialog#pending-recovery");
+  const savedRecord = page.getByRole("button", { name: "Check saved record" });
+  await savedRecord.click();
   await recovery.getByText(/saved on an older bridge/).waitFor();
   expectAudit(
     await recovery.getByRole("button", { name: "Check status" }).isDisabled(),
@@ -352,6 +354,8 @@ try {
   await capture(page, "archived-recovery", "Archived transfer recovery");
 
   await seedCheckpoint(fixture.router, "1");
+  await recovery.waitFor({ state: "hidden" });
+  await savedRecord.click();
   const checkStatus = recovery.getByRole("button", { name: "Check status" });
   await checkStatus.waitFor();
   await page.keyboard.press("Escape");
@@ -362,10 +366,10 @@ try {
     await recovery.innerText(),
   );
   await checkStatus.click();
-  await recovery.getByText(/Stellar hasn’t confirmed the transaction yet/).waitFor();
+  await recovery.getByText(/Stellar hasn’t confirmed this transaction/).waitFor();
   expectAudit(
     (await recovery.getByRole("button").allTextContents()).join(" ") ===
-      "Cancel recovery Check status",
+      "Dismiss saved record Check status",
     "Check status",
     "offers only a retry and explicit cancellation when the source outcome is unknown",
     await recovery.getByRole("button").allTextContents(),

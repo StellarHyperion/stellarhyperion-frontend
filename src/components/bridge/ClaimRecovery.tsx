@@ -325,7 +325,7 @@ export function ClaimRecovery() {
         <p>For funds parked on the Stellar router.</p>
         {pendingTransfer && (
           <Link href="/#pending-recovery" scroll={false}>
-            Resume saved transfer
+            Check saved transfer
           </Link>
         )}
       </header>
