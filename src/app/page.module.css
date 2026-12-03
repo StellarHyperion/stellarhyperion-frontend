@@ -30,6 +30,10 @@
   text-wrap: balance;
 }
 
+.headlineLine {
+  display: block;
+}
+
 .intro p {
   margin: 18px auto 0;
   max-inline-size: 36ch;
@@ -59,30 +63,86 @@
   content: "";
 }
 
+.workspaceLight {
+  display: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .intro {
-    animation: reveal 720ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  .headlineLine {
+    animation: lineReveal 580ms var(--ease-enter) backwards;
   }
 
-  .intro h1 {
-    animation: wipe 850ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  .headlineLine + .headlineLine {
+    animation-delay: 90ms;
+  }
+
+  .intro p {
+    animation: settle 460ms var(--ease-enter) 180ms backwards;
   }
 
   .workspace {
-    animation: reveal 680ms 120ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: settle 560ms var(--ease-enter) 220ms backwards;
   }
 
-  @keyframes wipe {
+  .workspace:focus-within {
+    animation: none;
+  }
+
+  .workspaceLight {
+    display: block;
+    position: absolute;
+    inset: -2px 4% auto;
+    height: 4px;
+    overflow: clip;
+    pointer-events: none;
+  }
+
+  .workspaceLight > span {
+    display: block;
+    width: 32%;
+    height: 100%;
+    background: linear-gradient(
+      90deg,
+      transparent 4%,
+      var(--sky-line) 30%,
+      var(--sky-halo) 62%,
+      var(--sky-text) 74%,
+      var(--sky-halo) 81%,
+      transparent 100%
+    );
+    animation: rimSweep 980ms linear 330ms both;
+  }
+
+  @keyframes lineReveal {
     from {
-      clip-path: inset(11% 0 22%);
+      clip-path: inset(-0.12em 0 0.25em);
+      opacity: 0.66;
+      transform: translateY(0.14em);
+    }
+    to {
+      clip-path: inset(-0.12em 0 -0.14em);
+    }
+  }
+
+  @keyframes settle {
+    from {
+      opacity: 0.75;
       transform: translateY(10px);
     }
   }
 
-  @keyframes reveal {
+  @keyframes rimSweep {
     from {
-      opacity: 0.35;
-      transform: translateY(12px);
+      opacity: 0;
+      transform: translateX(-100%);
+    }
+    23%,
+    75% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: translateX(313%);
     }
   }
 }

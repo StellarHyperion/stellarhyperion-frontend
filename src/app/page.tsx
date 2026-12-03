@@ -9,14 +9,16 @@ export default function HomePage() {
         <SkyScene />
         <div className={styles.intro}>
           <h1 id="bridge-title">
-            From Stellar
-            <br />
-            to your next chain.
+            <span className={styles.headlineLine}>From Stellar</span>{" "}
+            <span className={styles.headlineLine}>to your next chain.</span>
           </h1>
           <p>Send testnet assets and follow your transfer to its destination.</p>
         </div>
       </section>
       <div className={styles.workspace}>
+        <span className={styles.workspaceLight} data-bridge-rim aria-hidden="true">
+          <span />
+        </span>
         <Bridge />
       </div>
     </div>

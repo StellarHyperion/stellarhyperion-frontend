@@ -232,6 +232,7 @@
   margin-block-start: var(--space-2);
 }
 .connector {
+  position: relative;
   display: grid;
   place-items: center;
   width: 34px;
@@ -244,6 +245,52 @@
   margin-block: -28px;
   z-index: 1;
 }
+.routeSignal {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .routeSignal {
+    display: block;
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 128px;
+    height: 30px;
+    translate: -50% -50%;
+    color: var(--bridge-action-hover);
+    background: radial-gradient(circle, currentColor 1.05px, transparent 1.5px) 0 0 / 6px 5px;
+    mask-image: linear-gradient(
+      90deg,
+      transparent 0 3%,
+      black 14% 31%,
+      transparent 35% 65%,
+      black 69% 86%,
+      transparent 97% 100%
+    );
+    pointer-events: none;
+    animation: routeScan 720ms steps(3, end) both;
+  }
+
+  @keyframes routeScan {
+    from {
+      opacity: 0;
+      transform: translate(-5px, -10px);
+    }
+    28% {
+      opacity: 0.95;
+      transform: translate(2px, -4px);
+    }
+    59% {
+      opacity: 0.8;
+      transform: translate(-2px, 4px);
+    }
+    to {
+      opacity: 0;
+      transform: translate(0, 10px);
+    }
+  }
+}
+
 .receivePanel {
   background: color-mix(in srgb, var(--leg-destination) 5%, var(--surface-panel));
 }

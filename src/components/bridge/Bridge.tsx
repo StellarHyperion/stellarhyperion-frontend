@@ -1087,6 +1087,7 @@ export function Bridge() {
   const [source, setSource] = useState<SourceAsset>(USDC);
   const [destination, setDestination] = useState<DestinationKey>("sepolia");
   const [route, setRoute] = useState<BridgeRoute>(1);
+  const [routeSignal, setRouteSignal] = useState(0);
   const runtimeReady =
     runtime.deploymentReady && runtimeSigningAvailable(runtime.capabilities, route);
   const [amount, setAmount] = useState("");
@@ -2002,6 +2003,9 @@ export function Bridge() {
           )}
         </div>
         <div className={styles.connector} aria-hidden="true">
+          {routeSignal > 0 && (
+            <span key={routeSignal} className={styles.routeSignal} data-route-signal />
+          )}
           <ArrowDown size={18} />
         </div>
         <div className={`${styles.assetPanel} ${styles.receivePanel}`}>
@@ -2537,6 +2541,7 @@ export function Bridge() {
           destination={destination}
           route={route}
           onSelect={(next, bridge) => {
+            if (next !== destination || bridge !== route) setRouteSignal((signal) => signal + 1);
             setDestination(next);
             setRoute(bridge);
             invalidateQuote();
