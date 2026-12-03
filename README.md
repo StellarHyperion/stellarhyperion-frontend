@@ -144,6 +144,8 @@ Deterministic checks cover source-only evidence, wrong chains, recipient or toke
 
 The complete report is `.next/diagnostics/bundle-attribution.json`; [bundle validation](docs/review/provider-cooldown-budget/README.md) records final measured totals and browser checks.
 
+Vercel runs the production Next build without the post-build analyzer because its adapter moves `.next/static/chunks` into the deployment output. Run `npm run check` locally or in CI before deploying to enforce the bundle budgets.
+
 ### Typed transaction copy
 
 `src/lib/messages.ts` defines complete English fallbacks and typed variable arguments for submission,
