@@ -17,7 +17,11 @@ function compile(gl: WebGLRenderingContext, type: number, source: string) {
   return null;
 }
 
-export async function mountSky(canvas: HTMLCanvasElement, signal: AbortSignal) {
+export async function mountSky(
+  canvas: HTMLCanvasElement,
+  signal: AbortSignal,
+  onUnavailable: () => void,
+) {
   const stage = canvas.parentElement?.parentElement;
   const workArea = stage?.parentElement;
   const aborted = () => signal.aborted;
@@ -147,14 +151,18 @@ export async function mountSky(canvas: HTMLCanvasElement, signal: AbortSignal) {
 
   function tick(now: number) {
     raf = 0;
-    if (!visible || document.hidden || stopped || focused) return;
+    if (!canRender()) return;
     if (!lastFrame || resized || now - lastFrame >= frameInterval - 2 || preference.matches)
       render(now);
     if (!preference.matches) raf = requestAnimationFrame(tick);
   }
 
+  function canRender() {
+    return visible && !document.hidden && !stopped && (!focused || pointer.inside || resized);
+  }
+
   function schedule() {
-    if (raf || !visible || document.hidden || stopped || focused) return;
+    if (raf || !canRender()) return;
     raf = requestAnimationFrame(tick);
   }
 
@@ -180,7 +188,7 @@ export async function mountSky(canvas: HTMLCanvasElement, signal: AbortSignal) {
 
   function track(event: PointerEvent) {
     if (
-      focused ||
+      stopped ||
       preference.matches ||
       !size.height ||
       (event.pointerType === "touch" && !event.buttons && event.type === "pointermove")
@@ -190,6 +198,7 @@ export async function mountSky(canvas: HTMLCanvasElement, signal: AbortSignal) {
     pointer.x = (event.clientX - bounds.left - size.width / 2) / size.height;
     pointer.y = (size.height / 2 - event.clientY + bounds.top) / size.height;
     pointer.inside = true;
+    schedule();
     const click = event.type === "pointerdown";
     if (!click && lastTear && Math.hypot(pointer.x - lastTear.x, pointer.y - lastTear.y) < 0.055)
       return;
@@ -214,6 +223,11 @@ export async function mountSky(canvas: HTMLCanvasElement, signal: AbortSignal) {
     reevaluate();
   }
 
+  function contextLost() {
+    fallback();
+    onUnavailable();
+  }
+
   function checkFocus(event?: FocusEvent) {
     const next = event?.type === "focusout" ? event.relatedTarget : document.activeElement;
     const active =
@@ -226,6 +240,7 @@ export async function mountSky(canvas: HTMLCanvasElement, signal: AbortSignal) {
 
   observer.observe(canvas);
   resize.observe(stage);
+  stage.addEventListener("pointerenter", track, { passive: true, signal });
   stage.addEventListener("pointermove", track, { passive: true, signal });
   stage.addEventListener("pointerdown", track, { passive: true, signal });
   stage.addEventListener("pointerleave", leave, { signal });
@@ -237,7 +252,7 @@ export async function mountSky(canvas: HTMLCanvasElement, signal: AbortSignal) {
     },
     { signal },
   );
-  canvas.addEventListener("webglcontextlost", fallback, { signal });
+  canvas.addEventListener("webglcontextlost", contextLost, { signal });
   document.addEventListener("focusin", checkFocus, { signal });
   document.addEventListener("focusout", checkFocus, { signal });
   document.addEventListener("visibilitychange", reevaluate, { signal });
