@@ -1,18 +1,13 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useState } from "react";
 import { useStellarWallet } from "../../wallets/stellar";
 import { Dialog } from "../common/Dialog";
+import WalletActivity from "./WalletActivity";
 import { WalletIdenticon } from "./WalletIdenticon";
+import WalletPortfolio from "./WalletPortfolio";
 import styles from "./StellarWalletButton.module.css";
 
-const WalletPortfolio = dynamic(() => import("./WalletPortfolio"), {
-  loading: () => <p role="status">Loading balances…</p>,
-});
-const WalletActivity = dynamic(() => import("./WalletActivity"), {
-  loading: () => <p role="status">Loading activity…</p>,
-});
 const views = ["Assets", "Hyperion", "Network"] as const;
 
 export function StellarWalletButton() {
