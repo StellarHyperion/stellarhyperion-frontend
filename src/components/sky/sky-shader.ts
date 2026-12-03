@@ -85,12 +85,12 @@ void main() {
     vec4 tear = tears[index];
     if (tear.w > 0.0) field = unionField(field, tear.w - length(point - tear.xy));
   }
-  if (pointer.z > .0) field = unionField(field, .095 - length(point - pointer.xy));
+  if (pointer.z > .0) field = unionField(field, .102 - length(point - pointer.xy));
   float edge = .045 * noise(point * 13.0) + .021 * noise(point * 42.0) + .006 * noise(point * 120.0);
   field += edge;
   float grain = hash(gl_FragCoord.xy + floor(time * 12.0)) - .5;
   vec2 drift = vec2(sin(time * .052) * .012, 0.0) + noise(point * 1.4 + time * .035) * .006;
-  vec2 parallax = clamp(pointer.xy, -.8, .8) * pointer.z;
+  vec2 parallax = clamp(pointer.xy, -.8, .8) * pointer.z * motion;
   vec3 cloud = texture2D(sky, cover(point, imageAspect.x, 1.06, drift + parallax * .006)).rgb;
   float cloudTone = dot(cloud, vec3(.27, .55, .18));
   vec3 paper = vec3(.037, .026, .078) + cloudTone * vec3(.16, .108, .28);
@@ -103,6 +103,9 @@ void main() {
   float rim = exp(-abs(orbit) * 60.0) * (plasma + streak * .42) + exp(-abs(orbit) * 9.0) * .38;
   paper += (stars * .43 + rim * .45) * vec3(.59, .34, 1.0);
   paper += halftone(uv) * vec3(.43, .29, .66);
+  float focus = 1.0 - smoothstep(.02, .65, length((uv - vec2(.5, .18)) / vec2(.62, .85)));
+  float fade = max(focus, 1.0 - smoothstep(0.0, .42, uv.y));
+  paper = mix(paper, vec3(.0353, .0275, .0627), fade);
   float lip = smoothstep(-.064, -.009, field) * .22;
   float width = .008 + .014 * (.5 + .5 * noise(point * 78.0));
   float fiber = noise(point * vec2(180.0, 86.0)) * .055;
@@ -110,7 +113,8 @@ void main() {
   vec3 painting = texture2D(eye, cover(point + vec2(0.0, -.18), imageAspect.y, 1.08, -parallax * .016)).rgb;
   painting = mix(painting, painting * vec3(.69, .66, 1.0), .33);
   float nearEye = 1.0 - smoothstep(.17, .34, length(diff));
-  vec3 inner = mix(vec3(.052, .031, .12) + stars * .5, painting, nearEye);
+  vec3 night = vec3(.065, .041, .144) + stars * vec3(.62, .54, .86);
+  vec3 inner = mix(night, painting * (1.0 - focus * .56), nearEye);
   inner *= mix(.42, 1.0, smoothstep(0.0, .075, field));
   vec3 color = mix(paper * (1.0 - lip), core, smoothstep(-width - .003, -width + .002, field));
   color = mix(color, inner, smoothstep(-.002, .002, field));

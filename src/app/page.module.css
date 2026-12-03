@@ -15,17 +15,6 @@
   color: var(--sky-text);
 }
 
-.hero::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse at 50% 82%, var(--sky-base) 2%, transparent 63%),
-    linear-gradient(to top, var(--sky-base), transparent 42%);
-}
-
 .intro {
   padding: 36px var(--gutter) clamp(88px, 9vw, 134px);
   text-align: center;

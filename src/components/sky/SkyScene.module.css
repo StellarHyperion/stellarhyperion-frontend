@@ -9,9 +9,9 @@
 }
 
 .fallback path {
-  fill: var(--sky-base);
+  fill: color-mix(in srgb, var(--sky-base) 83%, var(--sky-halo));
   stroke: var(--sky-text);
-  stroke-width: 0.032;
+  stroke-width: 0.055;
 }
 
 .fallback g > g {
@@ -24,7 +24,7 @@
   stroke-width: 0.13;
 }
 
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+@media (hover: hover) {
   :global(section):has(> .scene > .canvas[data-ready="true"]),
   :global(section):has(> .scene > .fallback[data-sky-fallback]) {
     cursor: crosshair;
@@ -34,6 +34,8 @@
 .scene {
   z-index: -2;
   background:
+    radial-gradient(ellipse at 50% 82%, var(--sky-base) 2%, transparent 63%),
+    linear-gradient(to top, var(--sky-base), transparent 42%),
     radial-gradient(ellipse at 50% -42%, transparent 46%, var(--sky-halo) 49%, transparent 56%),
     linear-gradient(
       to bottom,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { mountSkyFallback } from "./sky-fallback";
 import styles from "./SkyScene.module.css";
 
 export function SkyScene() {
@@ -18,29 +19,21 @@ export function SkyScene() {
     const abort = new AbortController();
     let stopWebGl: (() => void) | undefined;
     let stopFallback: (() => void) | undefined;
-    let loadingFallback = false;
     let pointer: PointerEvent | undefined;
     let defer: number | undefined;
     const startFallback = () => {
-      if (stopFallback || loadingFallback || element.dataset.ready) return;
-      loadingFallback = true;
-      void import("./sky-fallback")
-        .then(({ mountSkyFallback }) => {
-          if (!abort.signal.aborted && !element.dataset.ready)
-            stopFallback = mountSkyFallback(stage, overlay, pointer);
-        })
-        .catch(() => {
-          overlay.replaceChildren();
-        })
-        .finally(() => {
-          loadingFallback = false;
-        });
+      if (!stopFallback && !abort.signal.aborted && !element.dataset.ready)
+        stopFallback = mountSkyFallback(stage, overlay, pointer);
     };
     const rememberPointer = (event: PointerEvent) => {
       if (element.dataset.ready) return;
       pointer = event;
-      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) startFallback();
+      startFallback();
     };
+    stage.addEventListener("pointerenter", rememberPointer, {
+      passive: true,
+      signal: abort.signal,
+    });
     stage.addEventListener("pointermove", rememberPointer, { passive: true, signal: abort.signal });
     stage.addEventListener("pointerdown", rememberPointer, { passive: true, signal: abort.signal });
     stage.addEventListener(

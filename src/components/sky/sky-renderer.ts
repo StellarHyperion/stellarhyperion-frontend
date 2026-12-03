@@ -125,7 +125,7 @@ export async function mountSky(
       gl.uniform2f(resolution, canvas.width, canvas.height);
       resized = false;
     }
-    if (lastFrame && !preference.matches) activeTime += Math.min(now - lastFrame, 52);
+    if (lastFrame && !preference.matches) activeTime += now - lastFrame;
     lastFrame = now;
     const age = preference.matches ? 0 : activeTime / 1000;
     const progress = clamp((age - 0.35) / 1.5);
@@ -138,7 +138,7 @@ export async function mountSky(
       tearBuffer.set([tear.x, tear.y, 0, radius], index * 4);
     }
     gl.uniform4fv(ripField, tearBuffer);
-    gl.uniform3f(pointerField, pointer.x, pointer.y, Number(pointer.inside && !preference.matches));
+    gl.uniform3f(pointerField, pointer.x, pointer.y, Number(pointer.inside));
     gl.uniform1f(time, age);
     gl.uniform1f(opening, preference.matches ? 1 : aperture);
     gl.uniform1f(motion, Number(!preference.matches));
@@ -186,16 +186,25 @@ export async function mountSky(
   function track(event: PointerEvent) {
     if (
       stopped ||
-      preference.matches ||
-      (event.pointerType === "touch" && !event.buttons && event.type === "pointermove")
+      (event.pointerType === "touch" && !event.buttons && event.type !== "pointerdown")
     )
       return;
     const bounds = viewport.getBoundingClientRect();
-    if (!bounds.height) return;
+    if (
+      !bounds.height ||
+      event.clientX < bounds.left ||
+      event.clientX > bounds.right ||
+      event.clientY < bounds.top ||
+      event.clientY > bounds.bottom
+    ) {
+      leave();
+      return;
+    }
     pointer.x = (event.clientX - bounds.left - bounds.width / 2) / bounds.height;
     pointer.y = (bounds.height / 2 - event.clientY + bounds.top) / bounds.height;
     pointer.inside = true;
     schedule();
+    if (preference.matches) return;
     const click = event.type === "pointerdown";
     if (!click && lastTear && Math.hypot(pointer.x - lastTear.x, pointer.y - lastTear.y) < 0.055)
       return;
@@ -212,6 +221,7 @@ export async function mountSky(
   function leave() {
     pointer.inside = false;
     lastTear = undefined;
+    schedule();
   }
 
   function fallback() {
