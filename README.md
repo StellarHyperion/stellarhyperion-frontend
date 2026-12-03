@@ -4,6 +4,10 @@
 
 A focused bridge interface for Stellar wallets, real quotes and verified destination payments. The app uses a compact send/receive composer, native token and destination pickers, explicit quote loading, a review before signing and recoverable transaction progress.
 
+The optional wallet sidebar shows classic Stellar balances and an estimated total in testnet USDC. Canonical testnet USDC counts at face amount. Other assets use available Stellar conversion paths; missing or unquoted values are excluded. The estimate has no cash value and is not a trade quote.
+
+The home sky loads its local artwork after the bridge becomes available. Its single WebGL canvas pauses offscreen, in hidden tabs and during form interaction. Reduced motion shows a still scene, and data saver or unsupported graphics gets the static sky without the WebGL payload.
+
 ## Changes since October 12, 2026
 
 - Replaced simulated transfer submission with real Soroban construction, simulation, wallet signing and broadcast. Live Axelar and Circle fee estimates are reviewed before signing.

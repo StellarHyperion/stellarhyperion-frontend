@@ -100,6 +100,19 @@
   min-height: 44px;
   padding-block: var(--space-2);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .proofDrawer[open] > :not(summary) {
+    animation: revealProof 240ms var(--ease-enter) both;
+  }
+
+  @keyframes revealProof {
+    from {
+      opacity: 0.45;
+      transform: translateY(-4px);
+    }
+  }
+}
 .proofDrawer summary:focus-visible,
 .proofRetry:focus-visible {
   outline: 2px solid var(--leg-origin);

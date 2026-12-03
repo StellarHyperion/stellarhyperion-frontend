@@ -1844,12 +1844,14 @@ export function Bridge() {
       xlmStatus !== "ok" ||
       trustlineReserveUnknown ||
       trustlineReserveInsufficient);
+  const feeCapability = runtime.capabilities.routes[route === 0 ? "cctp" : "relay"];
   const routeReadBlocked =
-    !runtimeReady ||
-    !!laneError ||
-    (valid && lane !== null && !lane.available) ||
-    !!quoteError ||
-    !!simulationError;
+    valid &&
+    (!runtimeReady ||
+      !!laneError ||
+      (valid && lane !== null && !lane.available) ||
+      !!quoteError ||
+      !!simulationError);
   const validationSummary = [
     amountProblem ? { id: "send-amount", label: "amount" } : null,
     recipientProblem ? { id: "recipient", label: "destination wallet" } : null,
@@ -1866,11 +1868,11 @@ export function Bridge() {
   const actionHelp = checkpoint
     ? "Check the saved source transaction before approving another transfer."
     : !runtimeReady
-      ? message(
-          runtime.capabilities.routes[route === 0 ? "cctp" : "relay"] === "missing"
-            ? "staticFeeUnavailable"
-            : "runtimeUnknown",
-        )
+      ? !runtime.deploymentReady || feeCapability === "checking"
+        ? valid
+          ? "Checking bridge availability…"
+          : ""
+        : "Live fees are unavailable for this route."
       : refreshing || fetching
         ? "Wait while the current route and fee estimate are loaded."
         : simulating
@@ -1912,7 +1914,7 @@ export function Bridge() {
         />
       )}
       <section
-        className={styles.panel}
+        className={`${styles.panel} ${styles.transferPanel}`}
         aria-labelledby="bridge-heading"
         aria-busy={fetching || simulating || refreshing}
       >
@@ -2008,9 +2010,9 @@ export function Bridge() {
           <p id="send-amount-help" className={styles.balance} aria-live="polite">
             {amountValidation.valid ? message("amountValid") : amountValidation.message}
           </p>
-          <p className={styles.balance}>
-            {wallet.address
-              ? sourceBalance !== undefined
+          {wallet.address && (
+            <p className={styles.balance}>
+              {sourceBalance !== undefined
                 ? source.id === XLM.id
                   ? xlmAsset?.nativeMinimumReserve !== undefined
                     ? `Balance: ${sourceBalance} XLM (${xlmAsset.available} spendable after reserve and fees)`
@@ -2021,12 +2023,12 @@ export function Bridge() {
                       parseUnits(walletAsset.sellingLiabilities, 7) > 0n
                     ? `Balance: ${sourceBalance} ${source.code} (Spendable: ${spendableBalance(walletAsset)} ${source.code})`
                     : `Balance: ${sourceBalance} ${source.code}`
-                : (accounts?.error ?? "Reading your balance...")
-              : "Choose any liquid Stellar asset"}
-          </p>
-          <p className={styles.balance}>
-            {issuerVerificationLabel(activeSource)}. {trustlineLabel(activeSource)}.
-          </p>
+                : (accounts?.error ?? "Reading your balance...")}
+            </p>
+          )}
+          {(activeSource.trustline === "frozen" || activeSource.trustline === "unauthorized") && (
+            <p className={styles.balance}>{trustlineLabel(activeSource)}.</p>
+          )}
           {source.issuer && source.id !== USDC.id && (
             <a
               className={styles.balance}
@@ -2415,21 +2417,6 @@ export function Bridge() {
             {message("stopWaiting")}
           </button>
         )}
-        <button
-          type="button"
-          className={styles.secondary}
-          disabled={busy}
-          onClick={() => {
-            void shareConfiguration();
-          }}
-        >
-          Share transfer configuration
-        </button>
-        {shareStatus && (
-          <p role="status" className={styles.reviewNote}>
-            {shareStatus}
-          </p>
-        )}
         {!wallet.isConnected ? (
           <button
             type="button"
@@ -2517,10 +2504,31 @@ export function Bridge() {
         <p id="bridge-action-help" tabIndex={-1} role="status" className={styles.reviewNote}>
           {actionHelp}
         </p>
-        <p className={styles.feeNote}>
-          <ShieldCheck size={13} aria-hidden="true" />
-          You stay in control. Your wallet signs every transaction.
-        </p>
+        {runtime.deploymentReady &&
+          feeCapability !== "available" &&
+          feeCapability !== "checking" && (
+            <button type="button" className={styles.secondary} onClick={runtime.refresh}>
+              Retry live fees
+            </button>
+          )}
+        <details className={styles.support}>
+          <summary>
+            Share transfer setup <ChevronDown size={14} aria-hidden="true" />
+          </summary>
+          <button
+            type="button"
+            className={styles.secondary}
+            disabled={busy}
+            onClick={() => void shareConfiguration()}
+          >
+            Copy setup link
+          </button>
+          {shareStatus && (
+            <p role="status" className={styles.reviewNote}>
+              {shareStatus}
+            </p>
+          )}
+        </details>
         <details className={styles.support}>
           <summary>
             New to testnet? Get started <ChevronDown size={14} aria-hidden="true" />

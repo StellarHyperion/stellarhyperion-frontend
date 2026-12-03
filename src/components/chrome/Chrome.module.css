@@ -184,6 +184,25 @@
 .footerLinks a:hover {
   color: var(--leg-origin);
 }
+
+@media (width >= 62rem) {
+  .headerInner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  .brandGroup {
+    display: contents;
+  }
+
+  .brand {
+    justify-self: start;
+  }
+
+  .actions {
+    justify-self: end;
+  }
+}
 @media (width <= 58rem) {
   .brandGroup {
     gap: var(--space-4);

@@ -9,20 +9,27 @@ export function SkyScene() {
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } })
+      .connection;
+    if (connection?.saveData || typeof IntersectionObserver === "undefined") return;
     const abort = new AbortController();
     let cleanup: (() => void) | undefined;
+    let defer: number | undefined;
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry?.isIntersecting) return;
       observer.disconnect();
-      void import("./sky-renderer")
-        .then(async ({ mountSky }) => {
-          if (!abort.signal.aborted) cleanup = await mountSky(element, abort.signal);
-        })
-        .catch(() => {});
+      defer = window.setTimeout(() => {
+        void import("./sky-renderer")
+          .then(async ({ mountSky }) => {
+            if (!abort.signal.aborted) cleanup = await mountSky(element, abort.signal);
+          })
+          .catch(() => {});
+      }, 350);
     });
     observer.observe(element);
     return () => {
       observer.disconnect();
+      window.clearTimeout(defer);
       abort.abort();
       cleanup?.();
     };

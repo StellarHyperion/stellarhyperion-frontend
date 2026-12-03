@@ -8,6 +8,12 @@
   border-radius: 28px;
   background: color-mix(in srgb, var(--surface-raised) 96%, transparent);
 }
+
+.transferPanel {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
 .heading {
   display: flex;
   align-items: center;
@@ -307,8 +313,8 @@
   width: 100%;
   border: 1px solid transparent;
   border-radius: 16px;
-  background: var(--leg-origin);
-  color: var(--ink);
+  background: linear-gradient(115deg, var(--bridge-action-hover), var(--bridge-action) 70%);
+  color: var(--sky-text);
   font-family: var(--face-display);
   font-size: 0.9375rem;
   font-weight: 600;
@@ -320,7 +326,7 @@
     transform var(--motion-state) var(--ease-enter);
 }
 .primary:hover:not(:disabled) {
-  background: var(--leg-origin-hot);
+  background: var(--bridge-action-hover);
 }
 .primary > svg:last-child {
   transition: transform var(--motion-state) var(--ease-enter);
