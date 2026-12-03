@@ -48,6 +48,10 @@
     "react-dom": "19.3.1",
     "viem": "^2.58.2"
   },
+  "overrides": {
+    "cross-spawn": "7.1.0",
+    "ws": "8.23.0"
+  },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@types/node": "^26.6.6",
