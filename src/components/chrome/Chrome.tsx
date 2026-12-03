@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { ReactElement, ReactNode } from "react";
 
 import styles from "./Chrome.module.css";
@@ -26,9 +25,6 @@ export function Footer(): ReactElement {
     <footer className={styles.footer}>
       <div className={styles.footerInner}>
         <p>Testnet assets have no cash value.</p>
-        <nav className={styles.footerLinks} aria-label="Helpful links">
-          <Link href="/#claim-recovery">Recover a claim</Link>
-        </nav>
       </div>
     </footer>
   );

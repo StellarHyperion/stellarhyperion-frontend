@@ -334,6 +334,21 @@
 .primary:hover:not(:disabled) > svg:last-child {
   transform: translate(2px, -2px);
 }
+@media (prefers-reduced-motion: no-preference) {
+  .primary:hover:not(:disabled),
+  .primary:focus-visible:not(:disabled) {
+    background-size: 155% 100%;
+    animation: actionGlow 520ms var(--ease-enter) both;
+  }
+  @keyframes actionGlow {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: 0 0;
+    }
+  }
+}
 .primary:active:not(:disabled) {
   transform: scale(0.985);
 }
@@ -673,8 +688,7 @@
   gap: 5px;
   width: fit-content;
 }
-.support summary svg,
-.recovery summary > svg {
+.support summary svg {
   transition: transform var(--motion-state) var(--ease-enter);
 }
 .support[open] summary svg {
@@ -687,37 +701,23 @@
   line-height: 1.7;
 }
 .recovery {
+  width: min(100%, 44rem);
+  margin-inline: auto;
   padding: 0;
   background: color-mix(in srgb, var(--surface-raised) 92%, transparent);
   border-color: var(--edge-color);
 }
-.recovery > details {
-  min-width: 0;
-}
-.recovery summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.recoveryHeading {
+  display: grid;
+  gap: 6px;
   padding: 20px;
-  list-style: none;
-  cursor: pointer;
 }
-.recovery h2 {
-  font-size: 0.8125rem;
-  font-weight: 500;
+.recoveryHeading h1 {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  letter-spacing: -0.035em;
 }
-.recovery summary div > span {
-  display: block;
+.recoveryHeading p {
   color: var(--text-secondary);
-  font-size: 0.6875rem;
-  margin-top: 4px;
-}
-.recovery summary > svg {
-  color: var(--text-secondary);
-}
-.recovery details[open] summary > svg {
-  transform: rotate(45deg);
 }
 .recoveryBody {
   display: grid;
@@ -925,8 +925,7 @@
   width: 100%;
 }
 .routeDetails summary::-webkit-details-marker,
-.support summary::-webkit-details-marker,
-.recovery summary::-webkit-details-marker {
+.support summary::-webkit-details-marker {
   display: none;
 }
 @supports (interpolate-size: allow-keywords) {

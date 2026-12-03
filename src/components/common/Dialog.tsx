@@ -9,12 +9,14 @@ export function Dialog({
   onClose,
   children,
   footer,
+  placement = "center",
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   /** Persistent actions. They stay outside the scroll region so they remain reachable. */
   footer?: ReactNode;
+  placement?: "center" | "end";
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -44,6 +46,7 @@ export function Dialog({
     <dialog
       ref={ref}
       className={styles.dialog}
+      data-placement={placement}
       aria-labelledby={titleId}
       aria-modal="true"
       data-reduced-motion={reducedMotion ? "true" : undefined}

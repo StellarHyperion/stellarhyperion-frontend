@@ -60,7 +60,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             Skip to main content
           </a>
           <Shell>
-            <Header network="Stellar Testnet" />
+            <Header />
             <Main>{children}</Main>
             <Footer />
           </Shell>

@@ -1,5 +1,5 @@
 .layout {
-  --workspace-width: 69rem;
+  --workspace-width: 42rem;
   min-width: 0;
   padding-block-end: clamp(32px, 6vw, 80px);
 }
@@ -53,9 +53,7 @@
 .workspace {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(15rem, 0.65fr) minmax(0, 1.35fr);
-  gap: clamp(18px, 4vw, 64px);
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
   width: min(var(--workspace-width), calc(100% - var(--gutter) * 2));
   margin: -48px auto 0;
   padding: clamp(14px, 3vw, 36px);
@@ -64,24 +62,12 @@
   background: var(--surface-raised);
 }
 
-.workspace:has([data-wallet-panel][data-expanded="false"]) {
-  grid-template-columns: 10.5rem minmax(0, 1fr);
-}
-
 .workspace::before {
   position: absolute;
   inset: -1px 4% auto;
   height: 1px;
   background: linear-gradient(90deg, transparent, var(--sky-line) 50%, transparent);
   content: "";
-}
-
-.composer {
-  display: grid;
-  gap: 12px;
-  width: min(100%, 37rem);
-  min-width: 0;
-  margin-inline: auto;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -113,9 +99,7 @@
 }
 
 @media (width <= 52rem) {
-  .workspace,
-  .workspace:has([data-wallet-panel][data-expanded="false"]) {
-    grid-template-columns: minmax(0, 1fr);
+  .workspace {
     width: calc(100% - 20px);
     margin-top: -52px;
     padding: 10px;

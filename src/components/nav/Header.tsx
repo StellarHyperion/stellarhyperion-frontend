@@ -2,12 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Moon, Sun } from "lucide-react";
+import { ChevronDown, Moon, Sun } from "lucide-react";
 import { useEffect, useSyncExternalStore, type ReactElement } from "react";
 
 import { HyperionMark } from "../brand/HyperionMark";
 import { StellarWalletButton } from "../wallet";
-import { useTransferCheckpoint } from "../../contracts/checkpoint";
 import styles from "../chrome/Chrome.module.css";
 
 export type ThemeChoice = "system" | "dark" | "light";
@@ -109,9 +108,13 @@ export function ThemeSelector(): ReactElement {
   );
 }
 
-export function Header({ network }: { readonly network: string }): ReactElement {
-  const transfersActive = usePathname().startsWith("/transfers");
-  const pendingCheckpoint = useTransferCheckpoint();
+export function Header(): ReactElement {
+  const pathname = usePathname();
+  const section = pathname.startsWith("/transfers")
+    ? "transfers"
+    : pathname === "/recover"
+      ? "recover"
+      : "send";
   return (
     <header className={styles.header}>
       <div className={styles.headerInner}>
@@ -120,54 +123,41 @@ export function Header({ network }: { readonly network: string }): ReactElement 
             <HyperionMark size={26} className={styles.brandMark} label="Hyperion, home" />
             <span className={styles.brandName}>Hyperion</span>
           </Link>
-          <nav
-            className={styles.navLinks}
-            aria-label="Main navigation"
-            data-section={transfersActive ? "transfers" : "send"}
-            data-recovery={Boolean(pendingCheckpoint)}
-          >
+          <nav className={styles.navLinks} aria-label="Main navigation" data-section={section}>
             <Link
               className={styles.navLink}
               href="/"
-              aria-current={!transfersActive ? "page" : undefined}
+              aria-current={section === "send" ? "page" : undefined}
             >
               Bridge
             </Link>
             <Link
               className={styles.navLink}
               href="/transfers"
-              aria-current={transfersActive ? "page" : undefined}
+              aria-current={section === "transfers" ? "page" : undefined}
             >
               Activity
             </Link>
-            {pendingCheckpoint && (
-              <Link
-                className={styles.navLink}
-                href="/#pending-recovery"
-                scroll={false}
-                onClick={(event) => {
-                  if (
-                    event.button === 0 &&
-                    !event.metaKey &&
-                    !event.ctrlKey &&
-                    !event.shiftKey &&
-                    !event.altKey
-                  ) {
-                    window.dispatchEvent(new Event("hyperion:recovery-focus"));
-                  }
-                }}
-              >
-                Recovery
-              </Link>
-            )}
+            <Link
+              className={styles.navLink}
+              href="/recover"
+              prefetch={false}
+              aria-current={section === "recover" ? "page" : undefined}
+            >
+              Recover
+            </Link>
           </nav>
         </div>
-        {/*
-         * Which network you are on, in mono, because getting this wrong is the expensive mistake
-         * and a person should be able to read it without opening a menu.
-         */}
         <div className={styles.actions}>
-          <span className={`mono ${styles.network}`}>{network}</span>
+          <div className={styles.network}>
+            <select aria-label="Stellar network" defaultValue="testnet">
+              <option value="testnet">Stellar Testnet</option>
+              <option value="mainnet" disabled>
+                Stellar Mainnet (coming soon)
+              </option>
+            </select>
+            <ChevronDown size={14} aria-hidden="true" />
+          </div>
           <ThemeSelector />
           <StellarWalletButton />
         </div>

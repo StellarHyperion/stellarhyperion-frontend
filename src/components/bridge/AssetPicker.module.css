@@ -16,6 +16,15 @@
   background: color-mix(in srgb, var(--surface-page) 65%, transparent);
   backdrop-filter: blur(10px);
 }
+.dialog[data-placement="end"] {
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(100%, 27rem);
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+  border-width: 0 0 0 1px;
+}
 .content {
   padding: clamp(12px, 4vw, 24px);
   min-width: 0;
@@ -330,6 +339,14 @@
 @media (prefers-reduced-motion: no-preference) {
   .dialog[open]:not([data-reduced-motion="true"]) {
     animation: open var(--motion-state) var(--ease-enter) both;
+  }
+  .dialog[data-placement="end"][open]:not([data-reduced-motion="true"]) {
+    animation-name: slideDrawer;
+  }
+  @keyframes slideDrawer {
+    from {
+      transform: translateX(100%);
+    }
   }
   @keyframes open {
     from {

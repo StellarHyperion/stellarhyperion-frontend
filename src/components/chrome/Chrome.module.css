@@ -56,24 +56,18 @@
 .navLinks {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   padding: 3px;
   border-radius: 999px;
   background: var(--surface-panel);
   border: 1px solid var(--edge-color);
-}
-.navLinks[data-recovery="true"] {
-  grid-template-columns: repeat(3, 1fr);
-}
-.navLinks[data-recovery="true"]::before {
-  width: calc((100% - 6px) / 3);
 }
 .navLinks::before {
   content: "";
   position: absolute;
   inset-block: 3px;
   inset-inline-start: 3px;
-  width: calc((100% - 6px) / 2);
+  width: calc((100% - 6px) / 3);
   border-radius: 999px;
   background: var(--surface-page);
   border: 1px solid var(--edge-color);
@@ -81,6 +75,9 @@
 }
 .navLinks[data-section="transfers"]::before {
   transform: translateX(100%);
+}
+.navLinks[data-section="recover"]::before {
+  transform: translateX(200%);
 }
 .navLink {
   min-block-size: 44px;
@@ -105,18 +102,27 @@
   flex-wrap: wrap;
 }
 .network {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-secondary);
-  font-size: 0.625rem;
+  position: relative;
 }
-.network::before {
-  content: "";
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--leg-origin);
+.network select {
+  appearance: none;
+  min-height: var(--tap-target);
+  width: 9.25rem;
+  padding-inline: 12px 30px;
+  color: var(--text-primary);
+  background: var(--surface-panel);
+  border: 1px solid var(--edge-color);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.network svg {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 .themeToggle {
   display: grid;
@@ -167,22 +173,8 @@
   align-items: center;
   color: var(--text-secondary);
 }
-.footerInner p,
-.footerLinks a {
+.footerInner p {
   font-size: 0.75rem;
-}
-.footerLinks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-5);
-}
-.footerLinks a {
-  color: var(--text-secondary);
-  text-decoration: none;
-  transition: color var(--motion-state);
-}
-.footerLinks a:hover {
-  color: var(--leg-origin);
 }
 
 @media (width >= 62rem) {
@@ -201,6 +193,17 @@
 
   .actions {
     justify-self: end;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .column {
+    animation: enterColumn var(--motion-state) var(--ease-enter) both;
+  }
+  @keyframes enterColumn {
+    from {
+      opacity: 0.6;
+      transform: translateY(8px);
+    }
   }
 }
 @media (width <= 58rem) {
@@ -226,10 +229,8 @@
     width: 100%;
     gap: var(--space-2);
   }
-  .actions .network {
-    min-width: 0;
-    gap: var(--space-1);
-    font-size: 0.625rem;
+  .network select {
+    max-width: 100%;
   }
   .navLink {
     padding: var(--space-2) var(--space-3);

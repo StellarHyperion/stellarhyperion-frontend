@@ -1,4 +1,5 @@
 "use client";
+import { ApprovalDetails } from "./ApprovalDetails";
 import { CheckpointRecoveryInspector } from "./CheckpointRecoveryInspector";
 import { rememberLocalTransfer } from "../../lib/local-transfers";
 import { FeeUnavailableError } from "../../lib/relay-budget";
@@ -10,14 +11,12 @@ import {
   ArrowUpRight,
   ChevronDown,
   LoaderCircle,
-  Plus,
   RefreshCw,
   ShieldCheck,
   Wallet,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatUnits, parseUnits } from "@hyperion/protocol";
-import { fetchClaims } from "../../api";
 import { useVisibilityPoll } from "../../lib/visibility-poll";
 import {
   TESTNET,
@@ -32,18 +31,13 @@ import {
 } from "../../config/testnet";
 import {
   errorMessage,
-  batchClaimSettlementSupport,
   createReviewedIntentSnapshot,
-  getClaims,
   quoteTransfer,
   readLane,
   resolveCheckpointTransaction,
-  resolveClaimSettlementCheckpoint,
   type CheckpointRecoveryResult,
   simulateBridgeOut,
   submitBridgeOut,
-  submitSettleClaim,
-  submitSettleClaims,
   TransferLimitError,
   validateRecipient,
   QuoteChangedError,
@@ -51,7 +45,6 @@ import {
   type FlowLimitDiagnostic,
   type LaneState,
   type LiveQuote,
-  type PendingClaim,
   type QuoteDiff,
   type ReviewedIntentSnapshot,
   type SimulatedOperation,
@@ -94,12 +87,6 @@ import {
   getOperationOwnership,
   commitCheckpoint,
   useCheckpointStorageError,
-  getClaimSettlementCheckpoint,
-  saveClaimSettlementCheckpoint,
-  useClaimSettlementCheckpoint,
-  acquireClaimSettlementLease,
-  claimSettlementIdentities,
-  type ClaimSettlementCheckpoint,
   assertCheckpointStorage,
   useTransferCheckpoint,
   getTransferCheckpoint,
@@ -117,12 +104,7 @@ import {
   SourceAssetPicker,
 } from "./AssetPicker";
 import styles from "./Bridge.module.css";
-import {
-  amountLabel,
-  phaseMessage,
-  recoveryMessage,
-  settlementPhaseMessage,
-} from "../../lib/messages";
+import { amountLabel, phaseMessage, recoveryMessage } from "../../lib/messages";
 import { runtimeSigningAvailable } from "../../lib/runtime-capabilities";
 import {
   useMessages,
@@ -248,27 +230,6 @@ export function parseBridgeFormParams(search: string): BridgeFormParams | null {
   }
 
   return { amount, recipient, destination, route, source };
-}
-
-function ApprovalDetails({
-  approval,
-  issuer,
-}: {
-  approval: WalletApprovalProvenance;
-  issuer?: string;
-}) {
-  return (
-    <details className={styles.assetNote}>
-      <summary>Wallet approval details</summary>
-      <div>Account: {approval.account}</div>
-      <div>Network: {approval.network}</div>
-      <div>
-        Operation:{" "}
-        {approval.operation === "claim-settlement" ? "Claim settlement" : approval.operation}
-      </div>
-      {issuer && <div>Source issuer: {issuer}</div>}
-    </details>
-  );
 }
 
 function QuoteDetails({
@@ -2726,475 +2687,5 @@ export function Bridge() {
         </ReviewDialog>
       )}
     </>
-  );
-}
-
-export function ClaimRecovery() {
-  const message = useMessages();
-  const translations = useTranslations();
-  const wallet = useStellarWallet();
-  const currentAccount = useRef(wallet.address);
-  useLayoutEffect(() => {
-    currentAccount.current = wallet.address;
-  }, [wallet.address]);
-  const [id, setId] = useState("");
-  const [claims, setClaims] = useState<PendingClaim[]>([]);
-  const [batchSupported, setBatchSupported] = useState<boolean | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<TransactionResult | null>(null);
-  const [claimPhase, setClaimPhase] = useState<TransactionPhase | null>(null);
-  const { checkpoint, blocked: claimStorageError } = useClaimSettlementCheckpoint();
-  const [recovery, setRecovery] = useState<CheckpointRecoveryResult | null>(null);
-  const settlementController = useRef<AbortController | null>(null);
-  const generation = useRef(0);
-  const mounted = useRef(true);
-  const statusAction = useRef<HTMLButtonElement>(null);
-  const resultAction = useRef<HTMLAnchorElement>(null);
-  const settlementFocusPending = useRef(false);
-  useEffect(() => {
-    if (busy || !settlementFocusPending.current) return;
-    settlementFocusPending.current = false;
-    const frame = requestAnimationFrame(() => {
-      const active = document.activeElement;
-      if (
-        active instanceof HTMLElement &&
-        active !== document.body &&
-        active.isConnected &&
-        !active.matches(":disabled")
-      )
-        return;
-      if (statusAction.current && !statusAction.current.disabled) statusAction.current.focus();
-      else resultAction.current?.focus();
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-    };
-  }, [busy, checkpoint, result]);
-  useEffect(() => {
-    mounted.current = true;
-    const activeGeneration = generation;
-    return () => {
-      mounted.current = false;
-      activeGeneration.current++;
-      settlementController.current?.abort();
-    };
-  }, []);
-  const saveSignedClaims = (account: string, reviewed: readonly PendingClaim[], hash: string) => {
-    const first = reviewed[0];
-    if (!first) throw new Error("No reviewed claim identity is available.");
-    saveClaimSettlementCheckpoint({
-      router: TESTNET.router,
-      account,
-      chain: "stellar-testnet",
-      deploymentHash: first.deployment.wasmHash,
-      claimId: reviewed.map((claim) => claim.id).join(","),
-      recipient: first.recipient,
-      token: first.token,
-      amount: reviewed.reduce((sum, claim) => sum + claim.amount, 0n).toString(),
-      claims: reviewed.map((claim) => ({
-        claimId: claim.id.toString(),
-        recipient: claim.recipient,
-        token: claim.token,
-        amount: claim.amount.toString(),
-      })),
-      txHash: hash,
-    });
-  };
-  const checkSettlement = async (saved: ClaimSettlementCheckpoint, signal?: AbortSignal) => {
-    const active = () => !signal?.aborted && mounted.current;
-    const outcome = await resolveClaimSettlementCheckpoint(saved, signal);
-    if (!active()) return outcome;
-    setRecovery(outcome);
-    if (outcome.status !== "unknown") {
-      const refreshed = await getClaims(
-        claimSettlementIdentities(saved).map((claim) => BigInt(claim.claimId)),
-      );
-      if (!active()) return outcome;
-      const identities = claimSettlementIdentities(saved);
-      if (
-        refreshed.some((claim, index) => {
-          const identity = identities[index];
-          if (!identity) return true;
-          return (
-            claim.id.toString() !== identity.claimId ||
-            claim.recipient !== identity.recipient ||
-            claim.token !== identity.token ||
-            claim.amount.toString() !== identity.amount ||
-            (outcome.status === "confirmed" && !claim.settled)
-          );
-        })
-      )
-        throw new Error(
-          "Claim evidence changed during reconciliation. The saved hash remains unresolved.",
-        );
-      saveClaimSettlementCheckpoint(null, saved);
-      setClaims(refreshed);
-      setResult({ txHash: saved.txHash, status: outcome.status });
-    }
-    return outcome;
-  };
-  const reconcileSettlement = async () => {
-    if (!checkpoint || busy || claimStorageError) return;
-    const saved = checkpoint;
-    const controller = new AbortController();
-    settlementController.current?.abort();
-    settlementController.current = controller;
-    setBusy(true);
-    setError(null);
-    try {
-      await checkSettlement(saved, controller.signal);
-    } catch (cause) {
-      if (!controller.signal.aborted && mounted.current) setError(errorMessage(cause));
-    } finally {
-      if (!controller.signal.aborted && mounted.current) setBusy(false);
-    }
-  };
-  const claimApproval: WalletApprovalProvenance | null = wallet.address
-    ? {
-        account: wallet.address,
-        network: TESTNET.networkPassphrase,
-        operation: "claim-settlement",
-      }
-    : null;
-  const lookup = async () => {
-    setBusy(true);
-    setError(null);
-    setClaims([]);
-    setResult(null);
-    try {
-      const ids = id
-        .split(/[\s,]+/)
-        .filter(Boolean)
-        .map((value) => BigInt(value));
-      setClaims(await getClaims(ids));
-      setBatchSupported(ids.length > 1 ? await batchClaimSettlementSupport() : null);
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const loadOpenClaims = async () => {
-    setBusy(true);
-    setError(null);
-    setClaims([]);
-    setResult(null);
-    try {
-      const response = await fetchClaims({
-        chain: "stellar-testnet",
-        settled: "false",
-        limit: "20",
-      });
-      const ids = response.claims.map((claim) => BigInt(claim.claimId));
-      setId(ids.join(", "));
-      setClaims(await getClaims(ids));
-      setBatchSupported(ids.length > 1 ? await batchClaimSettlementSupport() : null);
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const settleReviewed = async (reviewed: readonly PendingClaim[]) => {
-    if (!wallet.address || busy || checkpoint || claimStorageError || !reviewed.length) return;
-    const account = wallet.address;
-    const controller = new AbortController();
-    settlementController.current?.abort();
-    settlementController.current = controller;
-    const scope = ++generation.current;
-    const active = () =>
-      mounted.current && scope === generation.current && !controller.signal.aborted;
-    settlementFocusPending.current = true;
-    let lease: Awaited<ReturnType<typeof acquireClaimSettlementLease>> | undefined;
-    setBusy(true);
-    setError(null);
-    setRecovery(null);
-    setClaimPhase("preparing");
-    try {
-      lease = await acquireClaimSettlementLease(account);
-      assertCheckpointStorage();
-      if (controller.signal.aborted || !mounted.current) return;
-      const refreshed = await getClaims(reviewed.map((claim) => claim.id));
-      setClaims(refreshed);
-      if (
-        refreshed.some((claim, index) => {
-          const previous = reviewed[index];
-          return (
-            !previous ||
-            claim.settled ||
-            claim.recipient !== previous.recipient ||
-            claim.token !== previous.token ||
-            claim.amount !== previous.amount ||
-            claim.deployment.wasmHash !== previous.deployment.wasmHash
-          );
-        })
-      )
-        throw new Error("The claims changed. Review the refreshed claims before signing.");
-      const reconciliation: SubmissionReconciliation = {
-        expectedAccount: account,
-        getCurrentAccount: () => currentAccount.current,
-        isSuperseded: () =>
-          !mounted.current || scope !== generation.current || controller.signal.aborted,
-        onSigned: (hash) => {
-          saveSignedClaims(account, refreshed, hash);
-        },
-        onAccountSwitch: (hash) => {
-          saveSignedClaims(account, refreshed, hash);
-        },
-      };
-      const progress = (phase: TransactionPhase) => {
-        if (mounted.current && scope === generation.current) setClaimPhase(phase);
-      };
-      const sign = (xdr: string, opts: Parameters<typeof wallet.signTransaction>[1]) =>
-        wallet.signTransaction(xdr, { ...opts, operation: "claim" });
-      const first = refreshed[0];
-      if (!first) throw new Error("No current claim identity is available.");
-      const transaction =
-        refreshed.length === 1
-          ? await submitSettleClaim(
-              account,
-              first.id,
-              sign,
-              claimApproval ?? undefined,
-              reconciliation,
-              controller.signal,
-              first,
-              progress,
-            )
-          : await submitSettleClaims(
-              account,
-              refreshed,
-              sign,
-              claimApproval ?? undefined,
-              reconciliation,
-              controller.signal,
-              progress,
-            );
-      if (!active()) return;
-      setResult(
-        transaction.status === "confirmed" ? { ...transaction, status: "pending" } : transaction,
-      );
-      const saved = getClaimSettlementCheckpoint();
-      if (transaction.status === "confirmed" && saved)
-        await checkSettlement(saved, controller.signal);
-    } catch (cause) {
-      if (mounted.current && scope === generation.current) setError(errorMessage(cause));
-    } finally {
-      lease?.release();
-      if (mounted.current && scope === generation.current) {
-        setBusy(false);
-        setClaimPhase(null);
-      }
-    }
-  };
-  const settleOne = (claim: PendingClaim) => settleReviewed([claim]);
-  const settle = () => settleReviewed(claims);
-  return (
-    <section
-      id="claim-recovery"
-      className={`${styles.panel} ${styles.recovery}`}
-      aria-labelledby="claims-heading"
-    >
-      <details>
-        <summary>
-          <div>
-            <h2 id="claims-heading">Recover a Stellar claim</h2>
-            <span>For funds parked on the Stellar router</span>
-          </div>
-          <Plus size={18} aria-hidden="true" />
-        </summary>
-        <div className={styles.recoveryBody}>
-          <p>
-            Review parked claims from the indexer or enter claim numbers. Every recipient and amount
-            below is re-read from the deployed Stellar router before signing.
-          </p>
-          {claimStorageError && (
-            <p role="alert" className={styles.error}>
-              {claimStorageError}
-            </p>
-          )}
-          {checkpoint && (
-            <div className={styles.claimCheckpoint}>
-              <p role="status" className={styles.reviewNote}>
-                Settlement is unresolved. Check its outcome before requesting another signature.
-              </p>
-              <p className={styles.address}>Signed source hash: {checkpoint.txHash}</p>
-              {claimSettlementIdentities(checkpoint).map((claim) => (
-                <p className={styles.address} key={claim.claimId}>
-                  Claim {claim.claimId}: {claim.amount} base units of {claim.token}, recipient{" "}
-                  {claim.recipient}
-                </p>
-              ))}
-              <button
-                ref={statusAction}
-                type="button"
-                disabled={busy || !!claimStorageError}
-                onClick={() => void reconcileSettlement()}
-              >
-                {message(busy ? "settlementChecking" : "settlementCheck")}
-              </button>
-              <a
-                href={`https://stellar.expert/explorer/testnet/tx/${checkpoint.txHash}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Inspect the saved source transaction
-              </a>
-            </div>
-          )}
-          {recovery && (
-            <p role="status" aria-live="polite" className={styles.reviewNote}>
-              {recovery.message}
-            </p>
-          )}
-          {claimPhase && (
-            <p role="status" aria-live="polite" className={styles.reviewNote}>
-              {settlementPhaseMessage(claimPhase, translations)}
-            </p>
-          )}
-          <button type="button" disabled={busy} onClick={() => void loadOpenClaims()}>
-            {busy ? "Checking..." : "Load parked claims"}
-          </button>
-          <label htmlFor="claim-id">Claim number</label>
-          <input
-            id="claim-id"
-            inputMode="numeric"
-            placeholder="1, 2, 3"
-            value={id}
-            onChange={(event) => {
-              setId(event.target.value);
-              setClaims([]);
-              setBatchSupported(null);
-            }}
-            disabled={busy}
-          />
-          <button
-            type="button"
-            disabled={!/^\d+(?:[\s,]+\d+)*$/.test(id.trim()) || busy}
-            onClick={() => void lookup()}
-          >
-            {busy ? "Checking..." : "Review claims"}
-          </button>
-          {error && (
-            <p role="alert" className={styles.error}>
-              {error} Claim settlement remains unavailable until the verified router deployment
-              matches.
-            </p>
-          )}
-          {claims.length > 0 && (
-            <>
-              <p className={styles.reviewNote}>
-                Verified from the current on-chain claim. The settler pays the recorded recipient,
-                never the wallet that performs recovery.
-              </p>
-              <ul>
-                {claims.map((claim) => (
-                  <li key={claim.id.toString()}>
-                    <p className={styles.address}>
-                      Claim {claim.id.toString()} recipient:{" "}
-                      <CopyableAddress value={claim.recipient} label="claim recipient" />
-                    </p>
-                    <p>
-                      Amount:{" "}
-                      {claim.token === TESTNET.token
-                        ? `${formatUnits(claim.amount, 7)} USDC`
-                        : `${claim.amount} base units of ${claim.token}`}
-                    </p>
-                    <p>Status: {claim.settled ? "settled on chain" : "parked"}</p>
-                    <p>
-                      Recorded entitlement does not establish the currently withdrawable amount.
-                    </p>
-                    <p>
-                      Router token custody:{" "}
-                      {claim.custody.status === "verified" && claim.custody.routerBalance !== null
-                        ? `${claim.custody.routerBalance} base units`
-                        : "unknown"}
-                      .
-                    </p>
-                    <p>{claim.custody.reason}</p>
-                    <p>
-                      Source transfer:{" "}
-                      {claim.sourceTxHash ?? "unknown (not supplied by the contract)"}
-                    </p>
-                    <p>
-                      Source association:{" "}
-                      {claim.sourceTransferId ?? "unknown (not supplied by the contract)"}
-                    </p>
-                    <p className={styles.address}>
-                      Verified router:{" "}
-                      <CopyableAddress value={claim.deployment.router} label="verified router" />{" "}
-                      (revision {claim.deployment.commit}, deployed at ledger{" "}
-                      {claim.deployment.deployedLedger})
-                    </p>
-                    <p className={styles.address}>
-                      Router WASM:{" "}
-                      <CopyableAddress value={claim.deployment.wasmHash} label="router WASM hash" />
-                    </p>
-                    {(claims.length === 1 || batchSupported === false) &&
-                      !claim.settled &&
-                      claim.eligibility.status !== "unknown" &&
-                      claimApproval && (
-                        <>
-                          <ApprovalDetails approval={claimApproval} />
-                          <button
-                            type="button"
-                            disabled={
-                              !wallet.address ||
-                              busy ||
-                              result?.status === "pending" ||
-                              checkpoint !== null ||
-                              !!claimStorageError
-                            }
-                            onClick={() => void settleOne(claim)}
-                          >
-                            Sign claim settlement
-                          </button>
-                        </>
-                      )}
-                  </li>
-                ))}
-              </ul>
-              {claims.length > 1 && batchSupported === false && (
-                <p>
-                  Batch settlement is not supported by this router. Settle each claim separately.
-                </p>
-              )}
-              {claims.length > 1 && batchSupported === true && claimApproval && (
-                <>
-                  <ApprovalDetails approval={claimApproval} />
-                  <button
-                    type="button"
-                    disabled={
-                      !wallet.address ||
-                      busy ||
-                      result?.status === "pending" ||
-                      checkpoint !== null ||
-                      !!claimStorageError
-                    }
-                    onClick={() => void settle()}
-                  >
-                    Sign batch settlement
-                  </button>
-                </>
-              )}
-              {!wallet.address && claims.some((claim) => !claim.settled) && (
-                <p>Connect your Stellar wallet to pay the settlement network fee.</p>
-              )}
-            </>
-          )}
-          {result && (
-            <Link ref={resultAction} href={`/transfers/${result.txHash}`}>
-              {result.status === "confirmed"
-                ? "Settlement confirmed"
-                : result.status === "failed"
-                  ? "Settlement failed"
-                  : "Settlement pending"}
-              : view transaction
-            </Link>
-          )}
-        </div>
-      </details>
-    </section>
   );
 }

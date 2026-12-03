@@ -172,9 +172,9 @@ try {
   assert.equal(await themeToggle.getAttribute("aria-pressed"), "true");
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
   assert.equal(await page.getByRole("button", { name: "Toggle dark theme" }).count(), 1);
-  await page.getByText("Remembered wallet: Albedo").waitFor();
   assert.equal(await page.getByRole("dialog", { name: "Connect a Stellar wallet" }).count(), 0);
-  await page.getByRole("button", { name: "clear saved preference" }).click();
+  assert.equal(await page.getByText("Remembered wallet: Albedo").count(), 0);
+  await page.evaluate(() => localStorage.removeItem("hyperion.stellar.walletId"));
   assert.equal(await page.evaluate(() => localStorage.getItem("hyperion.stellar.walletId")), null);
   assert.equal(
     await page.evaluate(() => localStorage.getItem("hyperion.testnet.pending-transfer")),
@@ -247,19 +247,14 @@ try {
     await page.evaluate(() => localStorage.getItem("hyperion.testnet.pending-transfer")),
     checkpointBeforeNavigation,
   );
-  assert.equal(
-    await page.getByRole("link", { name: "Recovery" }).getAttribute("href"),
-    "/#pending-recovery",
-  );
   await page.waitForFunction(() => document.activeElement?.id === "pending-recovery-action");
   await page.getByRole("link", { name: "Activity" }).click();
   await page.getByRole("heading", { name: "Transfer history" }).waitFor();
-  await page.getByRole("link", { name: "Recovery" }).click();
+  await page.getByRole("link", { name: "Recover", exact: true }).click();
+  const resume = page.getByRole("link", { name: "Resume saved transfer" });
+  assert.equal(await resume.getAttribute("href"), "/#pending-recovery");
+  await resume.click();
   await page.getByRole("region", { name: "Transfer recovery" }).waitFor();
-  await page.waitForFunction(() => document.activeElement?.id === "pending-recovery-action");
-  // Selecting the current recovery fragment again restores focus without resetting its identity.
-  await page.getByRole("link", { name: "Activity" }).focus();
-  await page.getByRole("link", { name: "Recovery" }).click();
   await page.waitForFunction(() => document.activeElement?.id === "pending-recovery-action");
   assert.equal(
     await page.evaluate(() => localStorage.getItem("hyperion.testnet.pending-transfer")),

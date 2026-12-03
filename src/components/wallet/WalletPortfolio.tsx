@@ -1,13 +1,12 @@
 "use client";
 
-import { ChevronDown, PanelLeftClose, PanelLeftOpen, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { formatUnits } from "@hyperion/protocol";
-import { useEffect, useId, useState } from "react";
-import { useStellarWallet } from "../../wallets";
+import { useEffect, useState } from "react";
 import type { WalletPortfolioData } from "../../lib/wallet-portfolio";
 import styles from "./WalletPortfolio.module.css";
 
-function Holdings({ account }: { account: string }) {
+export default function WalletPortfolio({ account }: { account: string }) {
   const [revision, setRevision] = useState(0);
   const [response, setResponse] = useState<{
     revision: number;
@@ -85,53 +84,6 @@ function Holdings({ account }: { account: string }) {
           ))}
         </ul>
       )}
-      <p className={styles.disclosure}>
-        Classic Stellar assets only. Estimates use testnet liquidity and have no cash value.
-      </p>
     </div>
-  );
-}
-
-export function WalletPortfolio() {
-  const wallet = useStellarWallet();
-  const [expanded, setExpanded] = useState(false);
-  const panel = useId();
-  const active = wallet.isConnected && wallet.isReady ? wallet.connectedAddress : null;
-  const ToggleIcon = expanded ? PanelLeftClose : PanelLeftOpen;
-
-  return (
-    <aside
-      aria-label="Wallet portfolio"
-      className={styles.sidebar}
-      data-wallet-panel
-      data-expanded={expanded}
-    >
-      <button
-        type="button"
-        className={styles.toggle}
-        aria-controls={panel}
-        aria-expanded={expanded}
-        title={expanded ? "Collapse wallet assets" : "Show wallet assets"}
-        onClick={() => {
-          setExpanded(!expanded);
-        }}
-      >
-        <ToggleIcon size={19} aria-hidden="true" />
-        <span>Wallet assets</span>
-        <ChevronDown size={15} className={styles.chevron} aria-hidden="true" />
-      </button>
-      <div id={panel} hidden={!expanded}>
-        {expanded &&
-          (active ? (
-            <Holdings key={active} account={active} />
-          ) : (
-            <p className={styles.empty}>
-              {wallet.isConnected
-                ? "Use Stellar Testnet in your wallet to view balances."
-                : "Connect a Stellar wallet to view its testnet balances."}
-            </p>
-          ))}
-      </div>
-    </aside>
   );
 }
