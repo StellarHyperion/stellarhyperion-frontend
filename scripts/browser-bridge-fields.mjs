@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import { chromium, expect } from "@playwright/test";
+
+const origin = process.env.HYPERION_BROWSER_URL ?? "http://localhost:3000/";
+const executablePath = process.env.HYPERION_BROWSER_EXECUTABLE;
+const browser = await chromium.launch({ executablePath });
+const account = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+
+async function checkInvalidColor(locator) {
+  await expect
+    .poll(() =>
+      locator.evaluate((element) => {
+        const sample = document.createElement("span");
+        sample.style.color = "var(--state-failed)";
+        document.body.append(sample);
+        const expectedColor = getComputedStyle(sample).color;
+        sample.remove();
+        return getComputedStyle(element).borderTopColor === expectedColor;
+      }),
+    )
+    .toBe(true);
+}
+
+try {
+  for (const width of [1280, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.addInitScript((address) => {
+      window.freighter = true;
+      window.addEventListener("message", ({ data }) => {
+        if (data?.source !== "FREIGHTER_EXTERNAL_MSG_REQUEST") return;
+        const response = { source: "FREIGHTER_EXTERNAL_MSG_RESPONSE", messagedId: data.messageId };
+        if (data.type === "REQUEST_CONNECTION_STATUS") response.isConnected = true;
+        else if (["REQUEST_ACCESS", "REQUEST_PUBLIC_KEY"].includes(data.type)) {
+          response.address = address;
+          response.publicKey = address;
+        } else if (["REQUEST_NETWORK", "REQUEST_NETWORK_DETAILS"].includes(data.type)) {
+          response.network = "TESTNET";
+          response.networkPassphrase = "Test SDF Network ; September 2015";
+        } else return;
+        window.postMessage(response, window.location.origin);
+      });
+    }, account);
+    await page.route(`**/accounts/${account}`, (route) =>
+      route.fulfill({
+        json: {
+          balances: [{ asset_type: "native", balance: "9997.3744876" }],
+          subentry_count: 0,
+          num_sponsoring: 0,
+          num_sponsored: 0,
+        },
+      }),
+    );
+    await page.route("**/ledgers?order=desc&limit=1", (route) =>
+      route.fulfill({
+        json: {
+          _embedded: { records: [{ base_reserve_in_stroops: 5000000, base_fee_in_stroops: 100 }] },
+        },
+      }),
+    );
+    await page.goto(origin, { waitUntil: "domcontentloaded" });
+    await page
+      .locator("canvas[data-ready], svg[data-sky-fallback]")
+      .first()
+      .waitFor({ timeout: 90_000 });
+    await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
+    const wallet = page.getByRole("dialog", { name: "Connect a Stellar wallet" });
+    await wallet.getByRole("button", { name: "Freighter", exact: true }).click();
+    const balance = page.locator("#source-token-balance");
+    await expect(balance).toHaveText("0 USDC");
+
+    const picker = page.getByRole("button", { name: "Choose source token" });
+    await picker.click();
+    const tokens = page.getByRole("dialog", { name: "Choose a token" });
+    await tokens.getByRole("button", { name: /\bXLM\b/ }).click();
+    await expect(balance).toHaveText("9997.3744876 XLM");
+    await expect(picker).toHaveAccessibleDescription("9997.3744876 XLM");
+    const [tokenBox, balanceBox] = await Promise.all([picker.boundingBox(), balance.boundingBox()]);
+    assert(tokenBox && balanceBox && balanceBox.y >= tokenBox.y + tokenBox.height);
+    assert(
+      balanceBox.x < tokenBox.x + tokenBox.width && balanceBox.x + balanceBox.width > tokenBox.x,
+    );
+
+    const bridge = page.getByRole("region", { name: "Bridge assets" });
+    const amount = bridge.getByRole("textbox", { name: "Amount to send" });
+    const recipient = bridge.getByRole("textbox", { name: "Recipient on Ethereum Sepolia" });
+    const review = bridge.getByRole("button", { name: "Review transfer" });
+    assert.doesNotMatch(
+      await bridge.innerText(),
+      /Enter an amount to send|Balance:|spendable after reserve|Inspect canonical USDC identity|Axelar ITS delivers a representation/,
+    );
+    await amount.fill("1.00000001");
+    await expect(amount).toHaveAttribute("aria-invalid", "true");
+    await expect(amount).toHaveAccessibleDescription(/7 decimals|seven decimal|7 decimal/i);
+    await checkInvalidColor(bridge.locator('[data-invalid="true"]'));
+    await expect(review).toBeDisabled();
+    await amount.fill("1.25");
+    await expect(amount).toHaveAttribute("aria-invalid", "false");
+    await expect(bridge.locator('[data-invalid="true"]')).toHaveCount(0);
+    await recipient.fill("0x123");
+    await expect(recipient).toHaveAttribute("aria-invalid", "true");
+    await checkInvalidColor(recipient);
+    await expect(review).toBeDisabled();
+    assert.deepEqual(errors, []);
+    console.log(
+      `${width}px: exact balance below selected token, lean fields, and invalid review blocking verified.`,
+    );
+    await page.close();
+  }
+} finally {
+  await browser.close();
+}

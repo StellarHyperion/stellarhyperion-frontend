@@ -180,56 +180,18 @@
 .tokenSelector > svg {
   color: var(--text-secondary);
 }
-.balance {
+.sourceToken {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-inline-size: 0;
+}
+.tokenBalance {
   font-size: 0.6875rem;
   color: var(--text-secondary);
   line-height: 1.5;
-}
-.identityDetails {
-  display: grid;
-  gap: 8px;
-  padding-top: 4px;
-  color: var(--text-secondary);
-  font-size: 0.875rem;
-  line-height: 1.55;
-}
-.identityDetails summary {
-  min-block-size: 44px;
-  padding-block: 12px;
-  width: fit-content;
-  cursor: pointer;
-}
-.identityDetails > p {
-  margin: 0;
-}
-.identityDetails dl {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-}
-.identityDetails dl div {
-  display: grid;
-  gap: 3px;
-}
-.identityDetails dt {
-  font-family: var(--face-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-.identityDetails dd {
-  margin: 0;
-  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-}
-.identityDetails dd [class*="copyAddress"] {
-  display: flex;
-}
-.identityDetails dd [role="alert"] {
-  color: var(--state-failed);
-}
-.identityNotice {
-  display: block;
-  margin-block-start: var(--space-2);
 }
 .connector {
   position: relative;
@@ -348,9 +310,14 @@
 .recipientField input::placeholder {
   color: var(--text-secondary);
 }
-.recipientField > span {
-  font-size: 0.625rem;
-  color: var(--text-secondary);
+.assetPanel[data-invalid="true"],
+.recipientField input[aria-invalid="true"] {
+  border-color: var(--state-failed);
+  background: color-mix(in srgb, var(--state-failed) 7%, var(--surface-panel));
+}
+.assetPanel[data-invalid="true"]:has(.amountRow input:focus-visible) {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 .primary {
   display: flex;
@@ -498,11 +465,6 @@
 .conversionStep .address {
   max-width: 14rem;
   overflow-wrap: anywhere;
-}
-.quotePrompt {
-  font-size: 0.75rem;
-  color: var(--text-secondary);
-  line-height: 1.6;
 }
 .spinner {
   animation: spin 1.2s linear infinite;
@@ -1091,8 +1053,7 @@
 
 /*
  * 30rem and below covers a small phone and a 640 pixel window at 200 percent zoom. The amount
- * gets its own line so a long figure never sits on top of Max or the token selector, and the
- * identity rows stack instead of squeezing the copy control.
+ * gets its own line so a long figure never sits on top of Max or the token selector.
  */
 @media (width<=30rem) {
   .amountRow input,
@@ -1124,29 +1085,6 @@
   .reviewTotal strong {
     font-size: 1.5rem;
   }
-}
-
-.validationSummary {
-  margin-top: 16px;
-  padding: 12px 16px;
-  border: 1px solid var(--edge-color-strong);
-  border-radius: 12px;
-  color: var(--text-primary);
-}
-.validationSummary ul {
-  margin: 8px 0 0;
-  padding-left: 20px;
-}
-.validationSummary a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.validationSummary a:focus-visible {
-  outline: 2px solid var(--focus-color);
-  outline-offset: 3px;
 }
 
 .recoveryInspector {

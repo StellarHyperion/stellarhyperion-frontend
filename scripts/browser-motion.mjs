@@ -27,6 +27,10 @@ try {
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(origin, { waitUntil: "domcontentloaded" });
+      await page
+        .locator("canvas[data-ready], svg[data-sky-fallback]")
+        .first()
+        .waitFor({ timeout: 90_000 });
       const title = page.getByRole("heading", { name: "From Stellar to your next chain." });
       const rim = page.locator("[data-bridge-rim]");
       const sweep = rim.locator("span");
