@@ -1,0 +1,61 @@
+.scene,
+.canvas,
+.fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.fallback path {
+  fill: color-mix(in srgb, var(--sky-base) 83%, var(--sky-halo));
+  stroke: var(--sky-text);
+  stroke-width: 0.055;
+}
+
+.fallback g > g {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.fallback [data-layer="lip"] {
+  stroke: var(--sky-halo);
+  stroke-width: 0.13;
+}
+
+@media (hover: hover) {
+  :global(section):has(> .scene > .canvas[data-ready="true"]),
+  :global(section):has(> .scene > .fallback[data-sky-fallback]) {
+    cursor: crosshair;
+  }
+}
+
+.scene {
+  z-index: -2;
+  background:
+    radial-gradient(ellipse at 50% 82%, var(--sky-base) 2%, transparent 63%),
+    linear-gradient(to top, var(--sky-base), transparent 42%),
+    radial-gradient(ellipse at 50% -42%, transparent 46%, var(--sky-halo) 49%, transparent 56%),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--sky-base) 48%, transparent),
+      var(--sky-base)
+    ),
+    var(--sky-base) url("/sky/sky.webp") center 42% / cover;
+}
+
+.canvas {
+  display: block;
+  opacity: 0;
+}
+
+.canvas[data-ready="true"] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .canvas {
+    transition: opacity 450ms ease-out;
+  }
+}

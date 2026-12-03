@@ -56,14 +56,6 @@ try {
     if (providerDelayMs > 0 && isAllowedProviderHost(url)) await sleep(providerDelayMs);
     await route.continue();
   });
-  await page.addInitScript(() => {
-    let copied = "";
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText: async (value) => (copied = value) },
-    });
-    Object.defineProperty(window, "__hyperionCopiedAddress", { get: () => copied });
-  });
   const errors = [];
   await page.addInitScript(() => {
     if (sessionStorage.getItem("wallet-preference-smoke-seeded")) return;
@@ -111,27 +103,14 @@ try {
     await page.goto(origin, { waitUntil: "networkidle" });
     await page.getByRole("heading", { name: "Bridge assets" }).waitFor();
   });
-  const identityDetails = page
-    .locator("details")
-    .filter({ hasText: "Inspect canonical USDC identity" });
-  await identityDetails.locator("summary").click();
-  const canonicalIssuer = deployment.networks["stellar-testnet"].tokens.USDC.issuer;
-  assert.ok((await identityDetails.innerText()).includes(canonicalIssuer));
-  assert.ok(
-    (await identityDetails.innerText()).includes(
-      deployment.networks["stellar-testnet"].tokens.USDC.sacId,
-    ),
-  );
-  await identityDetails.getByRole("button", { name: "Copy canonical USDC issuer" }).click();
-  await identityDetails.getByRole("status").filter({ hasText: "Copied" }).waitFor();
-  assert.equal(await page.evaluate(() => window.__hyperionCopiedAddress), canonicalIssuer);
-  assert.ok((await identityDetails.innerText()).includes("Axelar ITS USDC representation"));
+  const receiveToken = page.getByRole("button", { name: "Choose receive token and bridge" });
+  assert.match(await receiveToken.innerText(), /ITS/);
   await page.getByRole("button", { name: "Choose destination network and token" }).click();
   const representationDialog = page.getByRole("dialog", { name: "Choose a destination" });
   await representationDialog
     .getByRole("button", { name: /Circle CCTP delivers native USDC/ })
     .click();
-  assert.ok((await identityDetails.innerText()).includes("Circle CCTP native USDC"));
+  assert.equal(await receiveToken.innerText(), "USDC");
 
   // Opening a shared link loads bounded form state without any submission intent.
   const recipient = "0x" + "a".repeat(40);
@@ -166,15 +145,12 @@ try {
   await page.getByRole("heading", { name: "Bridge assets" }).waitFor();
   assert.equal(await page.getByLabel("Amount to send").count(), 1);
   assert.equal(await page.getByLabel("Recipient on Ethereum Sepolia").count(), 1);
-  const themeToggle = page.getByRole("button", { name: "Toggle dark theme" });
-  if ((await themeToggle.getAttribute("aria-pressed")) !== "true") await themeToggle.click();
   await page.reload({ waitUntil: "networkidle" });
-  assert.equal(await themeToggle.getAttribute("aria-pressed"), "true");
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
-  assert.equal(await page.getByRole("button", { name: "Toggle dark theme" }).count(), 1);
-  await page.getByText("Remembered wallet: Albedo").waitFor();
+  assert.equal(await page.getByRole("button", { name: "Toggle dark theme" }).count(), 0);
   assert.equal(await page.getByRole("dialog", { name: "Connect a Stellar wallet" }).count(), 0);
-  await page.getByRole("button", { name: "clear saved preference" }).click();
+  assert.equal(await page.getByText("Remembered wallet: Albedo").count(), 0);
+  await page.evaluate(() => localStorage.removeItem("hyperion.stellar.walletId"));
   assert.equal(await page.evaluate(() => localStorage.getItem("hyperion.stellar.walletId")), null);
   assert.equal(
     await page.evaluate(() => localStorage.getItem("hyperion.testnet.pending-transfer")),
@@ -229,11 +205,11 @@ try {
       );
       window.dispatchEvent(new Event("hyperion:pending-transfer"));
     }, router);
-    await page.getByRole("region", { name: "Transfer recovery" }).waitFor();
-    await page.getByText("Reconnect GBBD47I...ZLLFLA5 to continue this transfer").waitFor();
+    await page.getByRole("button", { name: "Check saved record" }).click();
+    await page.getByRole("dialog", { name: "Check your transfer" }).waitFor();
     await page
       .getByText(
-        "This saved signed hash does not establish broadcast or confirmation. Check its source status before approving another transfer.",
+        "This browser saved a record, but that doesn’t mean a transfer was sent. Check its status or dismiss it.",
       )
       .waitFor();
     await page.getByRole("button", { name: "Check status" }).waitFor();
@@ -242,24 +218,20 @@ try {
     localStorage.getItem("hyperion.testnet.pending-transfer"),
   );
   await page.reload({ waitUntil: "networkidle" });
-  await page.getByRole("region", { name: "Transfer recovery" }).waitFor();
+  const savedRecord = page.getByRole("button", { name: "Check saved record" });
+  await savedRecord.waitFor();
+  assert.equal(await page.locator("dialog#pending-recovery").count(), 0);
   assert.equal(
     await page.evaluate(() => localStorage.getItem("hyperion.testnet.pending-transfer")),
     checkpointBeforeNavigation,
   );
-  assert.equal(
-    await page.getByRole("link", { name: "Recovery" }).getAttribute("href"),
-    "/#pending-recovery",
-  );
-  await page.waitForFunction(() => document.activeElement?.id === "pending-recovery-action");
   await page.getByRole("link", { name: "Activity" }).click();
   await page.getByRole("heading", { name: "Transfer history" }).waitFor();
-  await page.getByRole("link", { name: "Recovery" }).click();
-  await page.getByRole("region", { name: "Transfer recovery" }).waitFor();
-  await page.waitForFunction(() => document.activeElement?.id === "pending-recovery-action");
-  // Selecting the current recovery fragment again restores focus without resetting its identity.
-  await page.getByRole("link", { name: "Activity" }).focus();
-  await page.getByRole("link", { name: "Recovery" }).click();
+  await page.getByRole("link", { name: "Recover", exact: true }).click();
+  const resume = page.getByRole("link", { name: "Check saved transfer" });
+  assert.equal(await resume.getAttribute("href"), "/#pending-recovery");
+  await resume.click();
+  await page.getByRole("dialog", { name: "Check your transfer" }).waitFor();
   await page.waitForFunction(() => document.activeElement?.id === "pending-recovery-action");
   assert.equal(
     await page.evaluate(() => localStorage.getItem("hyperion.testnet.pending-transfer")),
@@ -274,10 +246,11 @@ try {
       JSON.stringify({ ...checkpoint, txHash: "f".repeat(64) }),
     );
   });
-  await page
-    .getByRole("region", { name: "Transfer recovery" })
-    .getByRole("link", { name: /f{12}\.\.\.f{8}/ })
-    .waitFor();
+  const changedRecovery = page.getByRole("dialog", { name: "Check your transfer" });
+  await changedRecovery.waitFor({ state: "hidden" });
+  await savedRecord.click();
+  await changedRecovery.getByText("Transaction details", { exact: true }).click();
+  await changedRecovery.getByText("f".repeat(64), { exact: true }).waitFor();
   await otherTab.close();
   await page.evaluate(() => {
     localStorage.removeItem("hyperion.testnet.pending-transfer");

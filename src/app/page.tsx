@@ -1,30 +1,26 @@
-import { Column } from "../components/chrome";
-import { Bridge, ClaimRecovery } from "../components/bridge/Bridge";
+import { Bridge } from "../components/bridge/Bridge";
+import { SkyScene } from "../components/sky/SkyScene";
 import styles from "./page.module.css";
 
 export default function HomePage() {
   return (
-    <Column>
-      <div className={styles.layout}>
+    <div className={styles.layout}>
+      <section className={styles.hero} aria-labelledby="bridge-title">
+        <SkyScene />
         <div className={styles.intro}>
-          <p className={styles.eyebrow}>
-            <span />
-            THE ROUTING LAYER
-          </p>
-          <h1>
-            Your assets. <span>New horizons.</span>
+          <h1 id="bridge-title">
+            <span className={styles.headlineLine}>From Stellar</span>{" "}
+            <span className={styles.headlineLine}>to your next chain.</span>
           </h1>
-          <p>
-            From Stellar to your next chain.
-            <br className={styles.mobileBreak} /> One clear route, every step in view.
-          </p>
+          <p>Send testnet assets and follow your transfer to its destination.</p>
         </div>
-        <div className={styles.composer}>
-          <Bridge />
-          <ClaimRecovery />
-        </div>
-        <p className={styles.footnote}>Connect. Review. Sign. Follow your transfer.</p>
+      </section>
+      <div className={styles.workspace}>
+        <span className={styles.workspaceLight} data-bridge-rim aria-hidden="true">
+          <span />
+        </span>
+        <Bridge />
       </div>
-    </Column>
+    </div>
   );
 }

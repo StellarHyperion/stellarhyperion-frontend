@@ -1,356 +1,127 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import {
-  useStellarWallet,
-  isWalletId,
-  walletCapabilities,
-  walletAvailabilityLabel,
-} from "../../wallets/stellar";
-import { CopyableAddress } from "../bridge/AssetPicker";
+import { ChevronDown } from "lucide-react";
+import { useState } from "react";
+import { useStellarWallet } from "../../wallets/stellar";
+import { Dialog } from "../common/Dialog";
+import WalletActivity from "./WalletActivity";
+import { WalletIdenticon } from "./WalletIdenticon";
+import WalletPortfolio from "./WalletPortfolio";
 import styles from "./StellarWalletButton.module.css";
 
+const views = ["Assets", "Hyperion", "Network"] as const;
+
 export function StellarWalletButton() {
-  const {
-    isConnected,
-    isConnecting,
-    isReadOnly,
-    reconciliationRequired,
-    shortAddress,
-    address,
-    connectedAddress,
-    walletId,
-    error,
-    readOnlyError,
-    networkMismatch,
-    pendingSigningRequest,
-    rememberedWallet,
-    preferenceError,
-    clearRememberedWallet,
-    connect,
-    disconnect,
-    inspectAddress,
-    clearReadOnly,
-    reconcileToConnected,
-    reconcileToViewed,
-    cancelSignature,
-  } = useStellarWallet();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [inspectInput, setInspectInput] = useState("");
-  const menuId = useId();
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const activeCapabilities = isWalletId(walletId) ? walletCapabilities(walletId) : null;
-  const walletDisplayName = activeCapabilities?.name ?? "Unknown wallet";
-  const rememberedWalletName = isWalletId(rememberedWallet)
-    ? walletCapabilities(rememberedWallet).name
-    : null;
-  const preference = (rememberedWallet !== null || preferenceError !== null) && (
-    <div className={styles.preference}>
-      <span className={styles.addressLabel}>
-        Remembered wallet: {rememberedWalletName ?? "unavailable"}
-      </span>
-      <button type="button" className={styles.preferenceBtn} onClick={clearRememberedWallet}>
-        clear saved preference
-      </button>
-      {preferenceError && (
-        <p role="alert" className={styles.preferenceError}>
-          {preferenceError}
-        </p>
-      )}
-    </div>
-  );
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function handleKey(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setMenuOpen(false);
-        buttonRef.current?.focus();
-      }
-    }
-    function handleClickOutside(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-    }
-    if (menuOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-      document.addEventListener("keydown", handleKey);
-      return () => {
-        document.removeEventListener("mousedown", handleClickOutside);
-        document.removeEventListener("keydown", handleKey);
-      };
-    }
-  }, [menuOpen]);
-
-  if (!isConnected && !isReadOnly) {
-    return (
-      <div className={styles.disconnected}>
-        <button
-          type="button"
-          className={styles.button}
-          onClick={() => {
-            void connect();
-          }}
-          disabled={isConnecting}
-          aria-busy={isConnecting}
-        >
-          <span className={styles.dot} />
-          <span>{isConnecting ? "connecting..." : "connect stellar"}</span>
-        </button>
-        {error && (
-          <p role="alert" className={styles.preferenceError}>
-            {error}
-          </p>
-        )}
-        {readOnlyError && <span role="alert">{readOnlyError}</span>}
-        {preference}
-      </div>
-    );
-  }
-
-  const signingLabel = pendingSigningRequest
-    ? `${pendingSigningRequest.operation} signing for ${pendingSigningRequest.account.slice(0, 6)}...${pendingSigningRequest.account.slice(-6)}`
-    : null;
+  const wallet = useStellarWallet();
+  const [open, setOpen] = useState(false);
+  const [view, setView] = useState<(typeof views)[number]>("Assets");
+  const account = wallet.address;
+  const manageWallet = wallet.isConnected || wallet.isReadOnly;
+  const close = () => {
+    setOpen(false);
+  };
 
   return (
-    <div className={styles.container} ref={containerRef}>
+    <div className={styles.container}>
       <button
         type="button"
-        className={styles.button}
+        className={manageWallet ? styles.avatar : styles.connect}
+        aria-label={manageWallet ? "Open wallet portfolio" : undefined}
+        aria-haspopup={manageWallet ? "dialog" : undefined}
+        aria-expanded={manageWallet ? open : undefined}
+        disabled={!manageWallet && wallet.isConnecting}
         onClick={() => {
-          setMenuOpen((prev) => !prev);
+          if (manageWallet) {
+            setView("Assets");
+            setOpen(true);
+          } else void wallet.connect();
         }}
-        ref={buttonRef}
-        aria-controls={menuId}
-        aria-expanded={menuOpen}
       >
-        <span className={isReadOnly ? styles.dotReadOnly : styles.dot} />
-        <span>{shortAddress}</span>
-        <span className={styles.network}>
-          {isReadOnly
-            ? "(read-only)"
-            : pendingSigningRequest
-              ? "signing..."
-              : networkMismatch
-                ? "(wrong network)"
-                : "(testnet)"}
-        </span>
+        {manageWallet && account ? (
+          <WalletIdenticon account={account} />
+        ) : wallet.isConnecting ? (
+          "Connecting…"
+        ) : (
+          "Connect wallet"
+        )}
       </button>
-
-      {networkMismatch && !menuOpen && (
-        <p role="alert" className={styles.preferenceNotice}>
-          {networkMismatch}
-        </p>
-      )}
-      {preferenceError && !menuOpen && !networkMismatch && (
-        <p role="alert" className={styles.preferenceNotice}>
-          {preferenceError}
-        </p>
-      )}
-      {menuOpen && (
-        <div id={menuId} className={styles.menu} role="region" aria-label="Wallet details">
-          <div className={styles.addressRow}>
-            <span className={styles.addressLabel}>stellar account</span>
-            <span className={styles.fullAddress}>{address}</span>
-            {isReadOnly && (
-              <>
-                <span className={styles.readOnlyBadge}>read-only inspection</span>
-                <p className={styles.readOnlyNote}>
-                  Viewed in read-only mode. Transactions cannot be signed.
-                </p>
-              </>
-            )}
-            {address && <CopyableAddress value={address} label="stellar account" />}
-          </div>
-
-          {reconciliationRequired && (
-            <div
-              className={styles.reconciliationSection}
-              role="region"
-              aria-label="Mode reconciliation"
-            >
-              <span className={styles.reconcileTitle}>Mode reconciliation required</span>
-              <p className={styles.reconcileDesc}>
-                Connected wallet (
-                {connectedAddress
-                  ? `${connectedAddress.slice(0, 6)}...${connectedAddress.slice(-6)}`
-                  : ""}
-                ) differs from viewed address.
-              </p>
-              <div className={styles.reconcileButtons}>
-                <button
-                  type="button"
-                  className={styles.reconcileBtn}
-                  onClick={() => {
-                    reconcileToConnected();
-                  }}
-                >
-                  Use connected wallet
-                </button>
-                <button
-                  type="button"
-                  className={styles.reconcileBtn}
-                  onClick={() => {
-                    reconcileToViewed();
-                  }}
-                >
-                  Keep read-only
-                </button>
-              </div>
-            </div>
-          )}
-
-          {networkMismatch && (
-            <p role="alert" className={styles.preferenceError}>
-              {networkMismatch}
-            </p>
-          )}
-          {preference}
-          <div className={styles.diagnosticsSection}>
-            <span className={styles.diagTitle}>adapter diagnostics</span>
-
-            <div className={styles.diagRow}>
-              <span className={styles.diagKey}>wallet</span>
-              <span className={styles.diagVal}>
-                {isReadOnly ? "Read-only inspection" : walletDisplayName}
-              </span>
-            </div>
-
-            <div className={styles.diagRow}>
-              <span className={styles.diagKey}>availability</span>
-              <span className={styles.diagVal}>
-                {isReadOnly ? "read-only" : walletAvailabilityLabel("available")}
-              </span>
-            </div>
-
-            <div className={styles.diagRow}>
-              <span className={styles.diagKey}>tx signing</span>
-              <span className={styles.diagVal}>
-                {isReadOnly
-                  ? "disabled (read-only)"
-                  : activeCapabilities?.signingLimitations.canSignTransaction
-                    ? "supported"
-                    : "unsupported"}
-              </span>
-            </div>
-
-            <div className={styles.diagRow}>
-              <span className={styles.diagKey}>auth entry</span>
-              <span className={styles.diagVal}>Unsupported by this app</span>
-            </div>
-
-            <div className={styles.diagRow}>
-              <span className={styles.diagKey}>account events</span>
-              <span className={styles.diagVal}>Checked before signing</span>
-            </div>
-
-            <div className={styles.diagRow}>
-              <span className={styles.diagKey}>active lane</span>
-              <span className={styles.diagVal}>Stellar Testnet</span>
-            </div>
-          </div>
-
-          <div className={styles.inspectSection}>
-            <span className={styles.diagTitle}>inspect address</span>
-            <form
-              className={styles.inspectInputRow}
-              onSubmit={(e) => {
-                e.preventDefault();
-                void (async () => {
-                  const ok = await inspectAddress(inspectInput);
-                  if (ok) setInspectInput("");
-                })();
+      {open && manageWallet && account && (
+        <Dialog title="Wallet portfolio" onClose={close} placement="end">
+          <div className={styles.identity}>
+            <WalletIdenticon account={account} />
+            <code title={account}>{wallet.shortAddress}</code>
+            <button
+              type="button"
+              onClick={() => {
+                if (wallet.isReadOnly) wallet.clearReadOnly();
+                else void wallet.disconnect();
+                close();
               }}
             >
-              <input
-                type="text"
-                className={styles.inspectInput}
-                placeholder="Address (G...)"
-                aria-label="Stellar address to inspect"
-                value={inspectInput}
-                onChange={(e) => {
-                  setInspectInput(e.target.value);
-                }}
-              />
-              <button type="submit" className={styles.inspectBtn}>
-                Inspect
-              </button>
-            </form>
+              {wallet.isReadOnly ? "Exit inspection" : "Disconnect"}
+            </button>
           </div>
-
-          {readOnlyError && (
-            <div role="alert" className={styles.readOnlyErrorBox}>
-              {readOnlyError}
+          {wallet.isReadOnly && <p>Read-only inspection</p>}
+          {wallet.reconciliationRequired && (
+            <div className={styles.actions} role="region" aria-label="Mode reconciliation">
+              <p>The connected wallet differs from the address being viewed.</p>
+              <button type="button" onClick={wallet.reconcileToConnected}>
+                Use connected wallet
+              </button>
+              <button type="button" onClick={wallet.reconcileToViewed}>
+                Keep viewing address
+              </button>
             </div>
           )}
-
-          {error && (
-            <div role="alert" className={styles.errorBox}>
-              {error}
+          {wallet.pendingSigningRequest && (
+            <div className={styles.actions}>
+              <p role="status">Waiting for wallet approval.</p>
+              <button type="button" onClick={wallet.cancelSignature}>
+                Stop waiting for signature
+              </button>
             </div>
           )}
-
-          {isReadOnly ? (
-            <>
-              <button
-                type="button"
-                className={styles.connectWalletBtn}
-                onClick={() => {
-                  void connect();
-                }}
-              >
-                Connect a wallet
-              </button>
-              <button
-                type="button"
-                className={styles.disconnectBtn}
-                onClick={() => {
-                  clearReadOnly();
-                  setMenuOpen(false);
-                }}
-              >
-                Exit inspection
-              </button>
-            </>
+          <div className={styles.networkSelect}>
+            <select aria-label="Stellar network" defaultValue="testnet">
+              <option value="testnet">Stellar Testnet</option>
+              <option value="mainnet" disabled>
+                Stellar Mainnet (coming soon)
+              </option>
+            </select>
+            <ChevronDown size={14} aria-hidden="true" />
+          </div>
+          {wallet.networkMismatch ? (
+            <p role="alert">{wallet.networkMismatch}</p>
           ) : (
             <>
-              {pendingSigningRequest && (
-                <>
-                  <p role="status" className={styles.addressLabel}>
-                    Waiting on your wallet to approve the request. If it closed, was removed, or
-                    stopped responding, stop waiting, close the wallet prompt and review before
-                    trying again.
-                  </p>
+              <div className={styles.views} role="group" aria-label="Portfolio view">
+                {views.map((item) => (
                   <button
+                    key={item}
                     type="button"
-                    className={styles.disconnectBtn}
+                    aria-pressed={view === item}
                     onClick={() => {
-                      cancelSignature();
+                      setView(item);
                     }}
                   >
-                    stop waiting for signature
+                    {item}
                   </button>
-                </>
-              )}
-              <button
-                type="button"
-                className={styles.disconnectBtn}
-                onClick={() => {
-                  void disconnect();
-                  setMenuOpen(false);
-                }}
+                ))}
+              </div>
+              <section
+                key={`${account}:${view}`}
+                className={styles.view}
+                aria-label={view === "Assets" ? "Balances" : `${view} activity`}
               >
-                disconnect
-              </button>
+                {view === "Assets" ? (
+                  <WalletPortfolio account={account} />
+                ) : (
+                  <WalletActivity account={account} source={view} onNavigate={close} />
+                )}
+              </section>
             </>
           )}
-        </div>
-      )}
-      {signingLabel && (
-        <span role="status" className={styles.network}>
-          {signingLabel}
-        </span>
+        </Dialog>
       )}
     </div>
   );

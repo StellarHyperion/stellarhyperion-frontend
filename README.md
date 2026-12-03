@@ -4,6 +4,10 @@
 
 A focused bridge interface for Stellar wallets, real quotes and verified destination payments. The app uses a compact send/receive composer, native token and destination pickers, explicit quote loading, a review before signing and recoverable transaction progress.
 
+The optional wallet sidebar shows classic Stellar balances and an estimated total in testnet USDC. Canonical testnet USDC counts at face amount. Other assets use available Stellar conversion paths; missing or unquoted values are excluded. The estimate has no cash value and is not a trade quote.
+
+The home sky loads its local artwork after the bridge becomes available. Its single WebGL canvas pauses offscreen, in hidden tabs and during form interaction. Reduced motion shows a still scene, and data saver or unsupported graphics gets the static sky without the WebGL payload.
+
 ## Changes since October 12, 2026
 
 - Replaced simulated transfer submission with real Soroban construction, simulation, wallet signing and broadcast. Live Axelar and Circle fee estimates are reviewed before signing.
@@ -54,6 +58,8 @@ requires an HTTPS RPC endpoint. A mismatch renders an unavailable state with
 safe diagnostic labels; it never prints environment values or server secrets.
 
 `NEXT_PUBLIC_STELLAR_READ_RPC_URLS` may list up to two additional, independently operated Stellar Testnet RPC origins, comma-separated. Duplicate origins are collapsed; invalid or over-budget values fail configuration instead of being silently ignored. Browser provider URLs must use HTTPS, except localhost HTTP endpoints during development. RPC transaction status is accepted only when every configured source identifies as Stellar Testnet and agrees on the signed hash, outcome, encoded result and return value. Reads share a five-second deadline and support cancellation. Disagreement or an unavailable source alongside final evidence leaves the saved transaction unknown; historical fallback cannot override conflicting RPC evidence. When RPC history is absent, the independently network-checked Horizon recovery path remains available. Reset compares the complete saved checkpoint so a change in another tab cannot discard a different intent.
+
+On return visits, **Check saved record** opens recovery only when selected. A browser record is not proof that Stellar received a transaction. Dismissing it archives the local record and frees the bridge form; it never cancels a Stellar transaction. Check wallet activity before retrying the same transfer.
 
 The browser policy is nonce-based for scripts and permits connections only to the configured public Stellar RPC, Horizon, EVM testnet RPC and optional public indexer origins. Wallet frame origins are explicitly listed in `src/config/testnet-deployment.json`; scripts and connections from unlisted origins are blocked. Axelar and Circle fee providers are called only by same-origin server routes, so their provider credentials and endpoints are not exposed as browser configuration.
 The client also checks the no-store `/api/deployment` identity at startup, on
@@ -139,6 +145,8 @@ Deterministic checks cover source-only evidence, wrong chains, recipient or toke
 `npm run build` retains the minified Turbopack production build and runs its native analysis, then checks actual emitted client chunks. The budget check joins each emitted JavaScript source map to installed modules and the native sync/async import graph, and uses Next's route first-load manifest. Missing or stale attribution fails the build. Per-route diagnostics identify the responsible chunk, package and import chain; unique chunks are counted once across routes. Optional wallet adapters are capped at 450,000 uncompressed JavaScript bytes and transaction code at 1,200,000 bytes. Wallet adapter chunks must remain asynchronous on the landing route. Client source maps are generated for this measurement.
 
 The complete report is `.next/diagnostics/bundle-attribution.json`; [bundle validation](docs/review/provider-cooldown-budget/README.md) records final measured totals and browser checks.
+
+Vercel runs the production Next build without the post-build analyzer because its adapter moves `.next/static/chunks` into the deployment output. Run `npm run check` locally or in CI before deploying to enforce the bundle budgets.
 
 ### Typed transaction copy
 

@@ -1,90 +1,156 @@
 .layout {
-  width: 100%;
-  max-width: 480px;
-  margin-inline: auto;
-  display: grid;
-  gap: 20px;
-  padding-block: 0 24px;
+  --workspace-width: 42rem;
+  min-width: 0;
+  padding-block-end: clamp(32px, 6vw, 80px);
 }
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  min-height: clamp(330px, 36vw, 520px);
+  display: grid;
+  place-items: end center;
+  overflow: hidden;
+  background: var(--sky-base);
+  color: var(--sky-text);
+}
+
 .intro {
+  padding: 36px var(--gutter) clamp(88px, 9vw, 134px);
   text-align: center;
-  display: grid;
-  gap: 10px;
-  padding-bottom: 8px;
+  pointer-events: none;
 }
-.eyebrow {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: var(--text-secondary);
-  font-family: var(--face-mono);
-  font-size: 0.5625rem;
-  letter-spacing: 0.18em;
-}
-.eyebrow > span {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--leg-origin);
-}
+
 .intro h1 {
-  font-size: clamp(1.75rem, 3vw, 2rem);
-  font-weight: 500;
-  letter-spacing: -0.055em;
-  line-height: 1.12;
+  font-family: var(--face-display);
+  font-size: clamp(2.7rem, 6.1vw, 5.5rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 0.98;
+  text-wrap: balance;
 }
-.intro h1 > span {
-  color: var(--leg-destination);
+
+.headlineLine {
+  display: block;
 }
-.intro > p:last-child {
-  color: var(--text-secondary);
-  font-size: 0.8125rem;
-  line-height: 1.7;
+
+.intro p {
+  margin: 18px auto 0;
+  max-inline-size: 36ch;
+  color: var(--sky-muted);
+  font-size: clamp(0.9rem, 1.4vw, 1.08rem);
+  line-height: 1.5;
+  text-wrap: balance;
 }
-.mobileBreak {
+
+.workspace {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: min(var(--workspace-width), calc(100% - var(--gutter) * 2));
+  margin: -48px auto 0;
+  padding: clamp(14px, 3vw, 36px);
+  border: 1px solid var(--edge-color-strong);
+  border-radius: 16px;
+  background: var(--surface-raised);
+}
+
+.workspace::before {
+  position: absolute;
+  inset: -1px 4% auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--sky-line) 50%, transparent);
+  content: "";
+}
+
+.workspaceLight {
   display: none;
 }
-.composer {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-.footnote {
-  text-align: center;
-  font-size: 0.6875rem;
-  color: var(--text-secondary);
-}
+
 @media (prefers-reduced-motion: no-preference) {
-  .composer {
-    animation: arrive var(--motion-draw) var(--ease-enter) both;
+  .headlineLine {
+    animation: lineReveal 580ms var(--ease-enter) backwards;
   }
-  @keyframes arrive {
+
+  .headlineLine + .headlineLine {
+    animation-delay: 90ms;
+  }
+
+  .intro p {
+    animation: settle 460ms var(--ease-enter) 180ms backwards;
+  }
+
+  .workspace {
+    animation: settle 560ms var(--ease-enter) 220ms backwards;
+  }
+
+  .workspace:focus-within {
+    animation: none;
+  }
+
+  .workspaceLight {
+    display: block;
+    position: absolute;
+    inset: -2px 4% auto;
+    height: 4px;
+    overflow: clip;
+    pointer-events: none;
+  }
+
+  .workspaceLight > span {
+    display: block;
+    width: 32%;
+    height: 100%;
+    background: linear-gradient(
+      90deg,
+      transparent 4%,
+      var(--sky-line) 30%,
+      var(--sky-halo) 62%,
+      var(--sky-text) 74%,
+      var(--sky-halo) 81%,
+      transparent 100%
+    );
+    animation: rimSweep 980ms linear 330ms both;
+  }
+
+  @keyframes lineReveal {
     from {
-      opacity: 0;
-      transform: translateY(12px);
+      clip-path: inset(-0.12em 0 0.25em);
+      opacity: 0.66;
+      transform: translateY(0.14em);
     }
     to {
+      clip-path: inset(-0.12em 0 -0.14em);
+    }
+  }
+
+  @keyframes settle {
+    from {
+      opacity: 0.75;
+      transform: translateY(10px);
+    }
+  }
+
+  @keyframes rimSweep {
+    from {
+      opacity: 0;
+      transform: translateX(-100%);
+    }
+    23%,
+    75% {
       opacity: 1;
-      transform: translateY(0);
+    }
+    to {
+      opacity: 0;
+      transform: translateX(313%);
     }
   }
 }
-@media (width<=40rem) {
-  .layout {
-    gap: 22px;
-    padding-block: 0 12px;
-  }
-  .mobileBreak {
-    display: block;
-  }
-  .intro {
-    gap: 12px;
-  }
-  .intro h1 br {
-    display: none;
-  }
-  .intro h1 {
-    font-size: 2rem;
+
+@media (width <= 52rem) {
+  .workspace {
+    width: calc(100% - 20px);
+    margin-top: -52px;
+    padding: 10px;
   }
 }

@@ -1,23 +1,25 @@
 "use client";
+import { ApprovalDetails } from "./ApprovalDetails";
 import { CheckpointRecoveryInspector } from "./CheckpointRecoveryInspector";
 import { rememberLocalTransfer } from "../../lib/local-transfers";
-import { cctpPayoutBreakdown, FeeUnavailableError } from "../../lib/relay-budget";
+import { FeeUnavailableError } from "../../lib/relay-budget";
+import { fetchTransferByTx, localTransferMatches } from "../../api/backend";
+import { getExplorerUrl } from "../../lib/format";
+import { deliveryProofState } from "../../lib/proof-state";
+import { Dialog } from "../common/Dialog";
 
-import Link from "next/link";
 import {
   ArrowDown,
   ArrowRight,
   ArrowUpRight,
   ChevronDown,
   LoaderCircle,
-  Plus,
   RefreshCw,
   ShieldCheck,
   Wallet,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatUnits, parseUnits } from "@hyperion/protocol";
-import { fetchClaims } from "../../api";
 import { useVisibilityPoll } from "../../lib/visibility-poll";
 import {
   TESTNET,
@@ -25,27 +27,18 @@ import {
   TESTNET_CONFIGURATION_FINGERPRINT,
   destinationFor,
   destinationDecimals,
-  deploymentIdentityMismatch,
-  STELLAR_DEPLOYMENT,
   type BridgeRoute,
   type DestinationKey,
 } from "../../config/testnet";
 import {
   errorMessage,
-  batchClaimSettlementSupport,
   createReviewedIntentSnapshot,
-  getClaims,
   quoteTransfer,
-  TRANSACTION_TIMEOUT_SECONDS,
-  quoteFreshness,
   readLane,
   resolveCheckpointTransaction,
-  resolveClaimSettlementCheckpoint,
   type CheckpointRecoveryResult,
   simulateBridgeOut,
   submitBridgeOut,
-  submitSettleClaim,
-  submitSettleClaims,
   TransferLimitError,
   validateRecipient,
   QuoteChangedError,
@@ -53,7 +46,6 @@ import {
   type FlowLimitDiagnostic,
   type LaneState,
   type LiveQuote,
-  type PendingClaim,
   type QuoteDiff,
   type ReviewedIntentSnapshot,
   type SimulatedOperation,
@@ -86,7 +78,7 @@ import {
   type TradeQuote,
   type TrustlineReservePreview,
 } from "../../contracts/assets";
-import { planMaxUsdcAmount, planMaxSourceAmount } from "../../lib/max-planner";
+import { planMaxUsdcAmount, planMaxSourceAmount, XLM_MINIMUM_RESERVE } from "../../lib/max-planner";
 import { validateAmount } from "../../lib/amount-validation";
 import {
   checkpointNetworkMatches,
@@ -95,13 +87,8 @@ import {
   acquireOperationOwnership,
   getOperationOwnership,
   commitCheckpoint,
+  dismissCheckpoint,
   useCheckpointStorageError,
-  getClaimSettlementCheckpoint,
-  saveClaimSettlementCheckpoint,
-  useClaimSettlementCheckpoint,
-  acquireClaimSettlementLease,
-  claimSettlementIdentities,
-  type ClaimSettlementCheckpoint,
   assertCheckpointStorage,
   useTransferCheckpoint,
   getTransferCheckpoint,
@@ -119,12 +106,7 @@ import {
   SourceAssetPicker,
 } from "./AssetPicker";
 import styles from "./Bridge.module.css";
-import {
-  amountLabel,
-  phaseMessage,
-  recoveryMessage,
-  settlementPhaseMessage,
-} from "../../lib/messages";
+import { amountLabel, phaseMessage, recoveryMessage } from "../../lib/messages";
 import { runtimeSigningAvailable } from "../../lib/runtime-capabilities";
 import {
   useMessages,
@@ -135,6 +117,7 @@ import {
 const provider = (route: number) => (route === 0 ? "Circle CCTP" : "Axelar ITS");
 // Asset discovery pages are merged by issuer/code identity; selection is keyed by that identity so it survives later page arrivals.
 const receiveSymbol = (route: number) => (route === 0 ? "USDC" : "USDC (ITS)");
+const amountShortcuts = [25, 50, 75, 100] as const;
 
 function makeReviewedIntent(
   account: string,
@@ -252,27 +235,6 @@ export function parseBridgeFormParams(search: string): BridgeFormParams | null {
   return { amount, recipient, destination, route, source };
 }
 
-function ApprovalDetails({
-  approval,
-  issuer,
-}: {
-  approval: WalletApprovalProvenance;
-  issuer?: string;
-}) {
-  return (
-    <div className={styles.assetNote}>
-      <strong>Wallet approval</strong>
-      <div>Account: {approval.account}</div>
-      <div>Network: {approval.network}</div>
-      <div>
-        Operation:{" "}
-        {approval.operation === "claim-settlement" ? "Claim settlement" : approval.operation}
-      </div>
-      {issuer && <div>Source issuer: {issuer}</div>}
-    </div>
-  );
-}
-
 function QuoteDetails({
   quote,
   simulation,
@@ -290,33 +252,8 @@ function QuoteDetails({
   const networkFee = simulation?.networkFee;
   const breakdown = quoteBreakdown(quote);
 
-  const [now, setNow] = useState(Date.now);
-  useVisibilityPoll(
-    () => {
-      setNow(Date.now());
-    },
-    1000,
-    60_000,
-  );
-  const freshness = quoteFreshness(quote, now);
   return (
     <dl className={styles.summary}>
-      <div>
-        <dt>{message("requestedSourceLabel")}</dt>
-        <dd>{amountLabel(breakdown.requestedSourceAmount, 7, "USDC", translations)}</dd>
-      </div>
-      {quote.observedAt && quote.validUntil && (
-        <div>
-          <dt>Estimate validity</dt>
-          <dd>
-            {quote.provider ?? (quote.route === 0 ? "Circle CCTP" : "Axelar ITS")} observed at{" "}
-            {new Date(quote.observedAt).toLocaleTimeString()}; expires at{" "}
-            {new Date(quote.validUntil).toLocaleTimeString()}. Fees in{" "}
-            {quote.route === 0 ? "USDC" : "XLM"}. A five-second clock allowance shortens this review
-            window.
-          </dd>
-        </div>
-      )}
       <div>
         <dt>{message("sourceDebitLabel")}</dt>
         <dd>{amountLabel(breakdown.actualSourceDebit, 7, "USDC", translations)}</dd>
@@ -325,14 +262,12 @@ function QuoteDetails({
         <dt>{message("protocolFeeLabel")}</dt>
         <dd>{amountLabel(breakdown.protocolFee, 7, "USDC", translations)}</dd>
       </div>
-      <div>
-        <dt>{message("bridgeAmountLabel")}</dt>
-        <dd>{amountLabel(breakdown.representableBridgeAmount, 7, "USDC", translations)}</dd>
-      </div>
-      <div>
-        <dt>{message("dustLabel")}</dt>
-        <dd>{amountLabel(breakdown.retainedDust, 7, "USDC", translations)}</dd>
-      </div>
+      {breakdown.retainedDust > 0n && (
+        <div>
+          <dt>Stays in your wallet</dt>
+          <dd>{amountLabel(breakdown.retainedDust, 7, "USDC", translations)}</dd>
+        </div>
+      )}
       <div>
         <dt>{message(quote.route === 0 ? "circleEstimateLabel" : "axelarEstimateLabel")}</dt>
         <dd>
@@ -348,36 +283,6 @@ function QuoteDetails({
         <dt>{message(quote.route === 0 ? "circleBudgetLabel" : "axelarBudgetLabel")}</dt>
         <dd>{amountLabel(quote.relayGas, 7, quote.route === 0 ? "USDC" : "XLM", translations)}</dd>
       </div>
-      <div>
-        <dt>{message("headroomLabel")}</dt>
-        <dd>
-          {amountLabel(
-            quote.relayGas - (quote.estimatedRelayGas ?? quote.relayGas),
-            7,
-            quote.route === 0 ? "USDC" : "XLM",
-            translations,
-          )}
-        </dd>
-      </div>
-      {quote.route === 0 && (
-        <>
-          <div>
-            <dt>{message("forwardingLabel")}</dt>
-            <dd>
-              {amountLabel(
-                cctpPayoutBreakdown(quote.representableAmount, quote.relayGas).destinationBudget,
-                6,
-                "USDC",
-                translations,
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>{message("destinationMinimumLabel")}</dt>
-            <dd>{amountLabel(quote.destinationAmount, 6, "USDC", translations)}</dd>
-          </div>
-        </>
-      )}
       {resourceFee !== undefined && (
         <div>
           <dt>{message("resourceFeeLabel")}</dt>
@@ -416,30 +321,6 @@ function QuoteDetails({
       <div>
         <dt>Refund disclosure</dt>
         <dd>{quote.route === 0 ? "Provider-dependent" : "Provider-dependent; not guaranteed"}</dd>
-      </div>
-      <div>
-        <dt>Provider observation</dt>
-        <dd>
-          {freshness === "current" ? "Current" : freshness === "stale" ? "Stale" : "Unknown"} ·{" "}
-          {quote.observedAt ? new Date(quote.observedAt).toLocaleString() : "Not observed"}
-        </dd>
-      </div>
-      <div>
-        <dt>Contract observation</dt>
-        <dd>
-          {quote.observations?.contractAt
-            ? new Date(quote.observations.contractAt).toLocaleString()
-            : "Not observed"}{" "}
-          · ledger {quote.ledger}
-        </dd>
-      </div>
-      <div>
-        <dt>Quote scope</dt>
-        <dd>
-          {quote.destination} · {quote.route === 0 ? "Circle CCTP" : "Axelar ITS"} · {quote.adapter}{" "}
-          · ledger {quote.ledger}
-          <span> · Stellar Testnet</span>
-        </dd>
       </div>
     </dl>
   );
@@ -641,14 +522,26 @@ function ConversionDetails({ conversion }: { conversion: NonNullable<TradeQuote[
   );
 }
 
-function PendingTransferCard({
+function recoveryDialogKey(checkpoint: TransferCheckpoint): string {
+  return JSON.stringify([checkpointIdentity(checkpoint), checkpoint.revision ?? 0]);
+}
+
+type RecoveryDelivery = "not-indexed" | "pending" | "unverified" | "unavailable" | "delivered";
+
+function PendingTransferDialog({
   checkpoint,
   busy,
+  sourceResult,
+  onStopWaiting,
+  onAdvance,
   onReset,
 }: {
   checkpoint: TransferCheckpoint;
   busy: boolean;
-  onReset: () => Promise<void>;
+  sourceResult: TransactionResult | null;
+  onStopWaiting: (() => void) | undefined;
+  onAdvance: (checkpoint: TransferCheckpoint) => void;
+  onReset: (dismiss?: boolean) => Promise<void>;
 }) {
   const wallet = useStellarWallet();
   const [checking, setChecking] = useState(false);
@@ -666,6 +559,8 @@ function PendingTransferCard({
   const [cardSimError, setCardSimError] = useState<string | null>(null);
   const [reviewedIntent, setReviewedIntent] = useState<ReviewedIntentSnapshot | null>(null);
   const [cardDiff, setCardDiff] = useState<QuoteDiff | null>(null);
+  const [delivery, setDelivery] = useState<RecoveryDelivery | null>(null);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const message = useMessages();
   const translations = useTranslations();
   const runtime = useRuntimeCapabilities();
@@ -677,6 +572,7 @@ function PendingTransferCard({
   const recoveryMessageRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     const focus = () => {
+      if (review) return;
       const action = actionRef.current;
       if (action && !action.disabled) action.focus();
       else recoveryMessageRef.current?.focus();
@@ -696,7 +592,7 @@ function PendingTransferCard({
       window.removeEventListener("hashchange", onHashChange);
       window.removeEventListener("hyperion:recovery-focus", requestFocus);
     };
-  }, [busy, checking, checkpoint.txHash]);
+  }, [busy, checking, checkpoint.txHash, confirmingCancel, review]);
   const recoveryOwner = JSON.stringify([checkpoint, wallet.address]);
   const ownerRef = useRef(recoveryOwner);
   const requestRef = useRef<AbortController | null>(null);
@@ -709,6 +605,51 @@ function PendingTransferCard({
     };
   }, [recoveryOwner]);
   const visibleCurrent = checked?.owner === recoveryOwner ? checked : null;
+  const sourceStatus =
+    sourceResult?.txHash === checkpoint.txHash && sourceResult.status !== "pending"
+      ? sourceResult.status
+      : visibleCurrent?.status;
+  const waitingForDelivery = checkpoint.stage === "bridge" && sourceStatus === "confirmed";
+  const delivered = delivery === "delivered";
+  const terminal = delivered || sourceStatus === "failed";
+  const readDelivery = async (signal: AbortSignal) => {
+    try {
+      const record = await fetchTransferByTx(checkpoint.txHash, signal);
+      if (signal.aborted) return;
+      if (!record) {
+        setDelivery("not-indexed");
+      } else if (
+        record.proofRevision?.status === "invalidated" ||
+        !localTransferMatches({ checkpoint, sourceStatus: "confirmed" }, record)
+      ) {
+        setDelivery("unverified");
+      } else if (deliveryProofState(record, null) === "delivered") {
+        setDelivery("delivered");
+        setConfirmingCancel(false);
+        setError(null);
+      } else {
+        setDelivery(
+          record.destination.delivered ||
+            record.stage === "delivered" ||
+            record.stage === "failed" ||
+            record.stage === "parked" ||
+            record.stage === "settled"
+            ? "unverified"
+            : "pending",
+        );
+      }
+    } catch {
+      if (!signal.aborted) setDelivery("unavailable");
+    }
+  };
+  useVisibilityPoll(
+    readDelivery,
+    12_000,
+    60_000,
+    recoveryOwner,
+    0,
+    waitingForDelivery && sameNetwork && !terminal && !busy && !checking && !confirmingCancel,
+  );
   const check = async () => {
     if (checking || busy || requestRef.current) return;
     if (!sameNetwork) {
@@ -734,6 +675,10 @@ function PendingTransferCard({
     setError(null);
     let conversionConfirmed = false;
     try {
+      if (waitingForDelivery) {
+        await readDelivery(controller.signal);
+        return;
+      }
       const result = await resolveCheckpointTransaction(checkpoint, controller.signal);
       if (!active()) return;
       setReview(null);
@@ -898,7 +843,10 @@ function PendingTransferCard({
               { ...checkpoint, stage: "bridge", txHash: hash },
               checkpoint,
             );
-            if (saved) await rememberLocalTransfer({ checkpoint: saved, sourceStatus: "unknown" });
+            if (saved) {
+              onAdvance(saved);
+              await rememberLocalTransfer({ checkpoint: saved, sourceStatus: "unknown" });
+            }
           },
         },
         cardSimulation,
@@ -943,167 +891,228 @@ function PendingTransferCard({
       setChecking(false);
     }
   };
-  const resetRecovered = async () => {
+  const resetRecovered = async (dismiss = false) => {
     if (checking || busy || requestRef.current) return;
     setChecking(true);
+    setError(null);
     try {
       if (
         checkpoint.stage === "bridge" &&
-        visibleCurrent &&
-        (visibleCurrent.status === "confirmed" || visibleCurrent.status === "failed")
+        (sourceStatus === "confirmed" || sourceStatus === "failed")
       )
-        await rememberLocalTransfer({ checkpoint, sourceStatus: visibleCurrent.status });
-      await onReset();
+        await rememberLocalTransfer({ checkpoint, sourceStatus });
+      await onReset(dismiss);
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
       setChecking(false);
     }
   };
+  const conversion = checkpoint.stage === "conversion";
+  const canCancelBridge = conversion && sourceStatus === "confirmed";
+  const reconnect = conversion && sourceStatus === "confirmed" && !sameAccount && activeDeployment;
+  const destinationName = destinationFor(checkpoint.destination).name;
+  const deliveryMessage =
+    checking || delivery === null
+      ? `Confirmed on Stellar. Checking for delivery on ${destinationName}…`
+      : delivery === "unavailable"
+        ? "Confirmed on Stellar. Hyperion couldn’t check delivery. You can check the destination wallet below."
+        : delivery === "not-indexed"
+          ? "Confirmed on Stellar. This transfer isn’t in Hyperion’s history yet. That doesn’t mean it failed."
+          : delivery === "unverified"
+            ? "Confirmed on Stellar. Hyperion couldn’t verify a matching destination payment."
+            : `Confirmed on Stellar. Delivery on ${destinationName} hasn’t been verified yet.`;
+  const title = delivered
+    ? "Transfer delivered"
+    : sourceStatus === "failed"
+      ? conversion
+        ? "Conversion failed"
+        : "Transfer failed"
+      : confirmingCancel
+        ? canCancelBridge
+          ? "Cancel this bridge?"
+          : "Dismiss this saved record?"
+        : waitingForDelivery
+          ? delivery === "unavailable"
+            ? "Delivery status unavailable"
+            : delivery === "unverified"
+              ? "Delivery not verified"
+              : "Waiting for delivery"
+          : conversion && sourceStatus === "confirmed"
+            ? "Conversion complete"
+            : "Check your transfer";
+  const status = delivered
+    ? `Your transfer arrived on ${destinationName}.`
+    : sourceStatus === "failed"
+      ? "The transaction failed on Stellar. Nothing was sent to the destination."
+      : confirmingCancel
+        ? canCancelBridge
+          ? "The conversion is complete. Your USDC stays in your Stellar wallet and won’t be sent."
+          : "This lets you start a new transfer. It does not cancel anything already sent to Stellar. Check your wallet activity before retrying the same transfer."
+        : busy
+          ? "Waiting for Stellar to confirm your transaction."
+          : !sameNetwork
+            ? archivedDeployment
+              ? "This transfer was saved on an older bridge. Keep the transaction details for recovery."
+              : "This transfer was saved on another network. Keep the transaction details for recovery."
+            : waitingForDelivery
+              ? deliveryMessage
+              : reconnect
+                ? "Connect the wallet you used for the conversion to continue."
+                : conversion && sourceStatus === "confirmed"
+                  ? activeDeployment
+                    ? "Your USDC is ready. Review the bridge to send it to the destination."
+                    : "The USDC is in your wallet. This saved transfer uses an older route and can’t be continued here."
+                  : visibleCurrent?.status === "unknown"
+                    ? "Stellar hasn’t confirmed this transaction. Check again, or dismiss the record if you weren’t expecting a transfer."
+                    : "This browser saved a record, but that doesn’t mean a transfer was sent. Check its status or dismiss it.";
   return (
-    <section
+    <Dialog
       id="pending-recovery"
-      className={styles.pending}
-      aria-label="Transfer recovery"
-      aria-busy={checking}
-      tabIndex={-1}
-    >
-      <div className={styles.pendingTitle}>
-        <ShieldCheck size={18} aria-hidden="true" />
-        <h2>
-          {recoveryMessage(checkpoint.stage, visibleCurrent?.status ?? null, true, translations)}
-        </h2>
-      </div>
-      <p id="pending-recovery-message" ref={recoveryMessageRef} role="status" tabIndex={-1}>
-        {recoveryMessage(checkpoint.stage, visibleCurrent?.status ?? null, false, translations)}
-      </p>
-      {archivedDeployment && (
-        <p role="status">
-          This saved transaction belongs to an archived router revision. Check its original Stellar
-          Testnet hash. Confirmation does not prove destination delivery; continuation through the
-          successor router is blocked.
-        </p>
-      )}
-      {checkpoint.stage === "conversion" && checkpoint.source && (
-        <p className={styles.address}>
-          Original source asset: {checkpoint.source.code}
-          {checkpoint.source.issuer ? `, issuer ${checkpoint.source.issuer}` : " (native XLM)"}
-        </p>
-      )}
-      <a
-        className={styles.transactionLink}
-        href={`https://stellar.expert/explorer/testnet/tx/${checkpoint.txHash}`}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        {checkpoint.txHash.slice(0, 12)}...{checkpoint.txHash.slice(-8)}{" "}
-        <ArrowUpRight size={14} aria-hidden="true" />
-      </a>
-      <p>Stage: {checkpoint.stage}</p>
-      <div className={styles.transactionIdentity}>
-        <span>Source transaction on Stellar Testnet</span>
-        <div className={styles.transactionIdentityValue}>
-          <CopyableAddress value={checkpoint.txHash} label="transaction hash" />
-        </div>
-        <button
-          type="button"
-          className={styles.secondary}
-          onClick={() => {
-            let url: string | undefined;
-            try {
-              const blob = new Blob([exportCheckpoint(checkpoint)], { type: "application/json" });
-              url = URL.createObjectURL(blob);
-              const link = document.createElement("a");
-              link.href = url;
-              link.download = `hyperion-checkpoint-${checkpoint.txHash.slice(0, 12)}.json`;
-              link.click();
-              setError(null);
-            } catch {
-              setError(message("recoveryExportFailed"));
-            } finally {
-              if (url) {
-                const createdUrl = url;
-                setTimeout(() => {
-                  URL.revokeObjectURL(createdUrl);
-                }, 1000);
+      title={title}
+      footer={
+        <>
+          {!terminal && !busy && (
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={checking}
+              onClick={() => {
+                if (!confirmingCancel) {
+                  setError(null);
+                  setConfirmingCancel(true);
+                } else if (canCancelBridge) void resetRecovered();
+                else void resetRecovered(true);
+              }}
+            >
+              {confirmingCancel
+                ? canCancelBridge
+                  ? "Cancel bridge"
+                  : "Dismiss record"
+                : canCancelBridge
+                  ? "Cancel recovery"
+                  : "Dismiss saved record"}
+            </button>
+          )}
+          {(!busy || onStopWaiting) && (
+            <button
+              id="pending-recovery-action"
+              aria-describedby="pending-recovery-message"
+              aria-busy={checking}
+              ref={actionRef}
+              type="button"
+              className={styles.primary}
+              disabled={
+                checking ||
+                (reconnect && wallet.isConnecting) ||
+                (!sameNetwork && !confirmingCancel && !terminal)
               }
-            }
-          }}
-        >
-          {message("recoveryExport")}
-        </button>
+              onClick={() => {
+                if (busy) onStopWaiting?.();
+                else if (terminal) void resetRecovered();
+                else if (confirmingCancel) setConfirmingCancel(false);
+                else if (reconnect) void wallet.connect();
+                else void check();
+              }}
+            >
+              {checking && waitingForDelivery && (
+                <LoaderCircle className={styles.spinner} size={16} aria-hidden="true" />
+              )}
+              {busy
+                ? message("stopWaiting")
+                : checking
+                  ? "Checking…"
+                  : terminal
+                    ? "Done"
+                    : confirmingCancel
+                      ? "Go back"
+                      : reconnect
+                        ? "Connect wallet"
+                        : waitingForDelivery
+                          ? "Check delivery"
+                          : conversion && sourceStatus === "confirmed" && activeDeployment
+                            ? "Review bridge"
+                            : "Check status"}
+            </button>
+          )}
+        </>
+      }
+    >
+      <p
+        id="pending-recovery-message"
+        className={styles.reviewNote}
+        ref={recoveryMessageRef}
+        role="status"
+        tabIndex={-1}
+      >
+        {status}
+      </p>
+      {waitingForDelivery && !terminal && !confirmingCancel && !busy && sameNetwork && (
         <a
           className={styles.transactionLink}
-          href={`https://stellar.expert/explorer/testnet/tx/${checkpoint.txHash}`}
+          href={getExplorerUrl(checkpoint.destination, "address", checkpoint.recipient)}
           target="_blank"
           rel="noopener noreferrer"
         >
-          View on Stellar Expert <ArrowUpRight size={14} aria-hidden="true" />
+          View destination wallet <ArrowUpRight size={14} aria-hidden="true" />
         </a>
-      </div>
-      <CheckpointRecoveryInspector key={recoveryOwner} checkpoint={checkpoint} />
-      {checkpoint.stage === "bridge" && (
-        <Link href={`/transfers/${checkpoint.txHash}`}>
-          Track transfer <ArrowRight size={14} aria-hidden="true" />
-        </Link>
       )}
-      {!sameAccount && (
-        <p>
-          {message("recoveryReconnect", {
-            account: `${checkpoint.account.slice(0, 7)}...${checkpoint.account.slice(-7)}`,
-          })}
-        </p>
-      )}
-      {!sameNetwork && (
-        <p role="alert" className={styles.error}>
-          {message("recoveryNetworkMismatch")}
-        </p>
-      )}
-      <p className={styles.address}>{message("recoveryOwner", { account: checkpoint.account })}</p>
-      {checking && <p role="status">{message("recoveryChecking")}</p>}
-      {visibleCurrent && visibleCurrent.message !== error && (
-        <p role="status">{visibleCurrent.message}</p>
-      )}
-      {error && (
+      {error && (confirmingCancel || visibleCurrent?.status !== "unknown") && (
         <p role="alert" className={styles.error}>
           {error}
         </p>
       )}
-      {visibleCurrent?.status === "failed" ||
-      (checkpoint.stage === "bridge" && visibleCurrent?.status === "confirmed") ? (
-        <button
-          id="pending-recovery-action"
-          aria-describedby="pending-recovery-message"
-          aria-busy={checking}
-          ref={actionRef}
-          type="button"
-          className={styles.secondary}
-          onClick={() => {
-            void resetRecovered();
-          }}
-          disabled={busy || checking}
-        >
-          {message("recoveryStartAnother")}
-        </button>
-      ) : (
-        <button
-          id="pending-recovery-action"
-          aria-describedby="pending-recovery-message"
-          aria-busy={checking}
-          ref={actionRef}
-          type="button"
-          className={styles.secondary}
-          onClick={() => {
-            void check();
-          }}
-          disabled={busy || checking || !sameNetwork}
-        >
-          {checking
-            ? message("recoveryCheckingAction")
-            : checkpoint.stage === "conversion" && sameAccount && sameNetwork
-              ? message("recoveryContinue")
-              : message("recoveryCheck")}
-        </button>
+      {!confirmingCancel && !busy && (
+        <details className={styles.support}>
+          <summary>
+            Transaction details <ChevronDown size={14} aria-hidden="true" />
+          </summary>
+          <div className={styles.transactionIdentity}>
+            <span>Source transaction on Stellar Testnet</span>
+            <div className={styles.transactionIdentityValue}>
+              <CopyableAddress value={checkpoint.txHash} label="transaction hash" />
+            </div>
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={() => {
+                let url: string | undefined;
+                try {
+                  const blob = new Blob([exportCheckpoint(checkpoint)], {
+                    type: "application/json",
+                  });
+                  url = URL.createObjectURL(blob);
+                  const link = document.createElement("a");
+                  link.href = url;
+                  link.download = `hyperion-checkpoint-${checkpoint.txHash.slice(0, 12)}.json`;
+                  link.click();
+                  setError(null);
+                } catch {
+                  setError(message("recoveryExportFailed"));
+                } finally {
+                  if (url) {
+                    const createdUrl = url;
+                    setTimeout(() => {
+                      URL.revokeObjectURL(createdUrl);
+                    }, 1000);
+                  }
+                }
+              }}
+            >
+              {message("recoveryExport")}
+            </button>
+            <a
+              className={styles.transactionLink}
+              href={`https://stellar.expert/explorer/testnet/tx/${checkpoint.txHash}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              View on Stellar Expert <ArrowUpRight size={14} aria-hidden="true" />
+            </a>
+            <CheckpointRecoveryInspector key={recoveryOwner} checkpoint={checkpoint} />
+            {error && visibleCurrent?.status === "unknown" && <p>{error}</p>}
+          </div>
+        </details>
       )}
       {review && activeDeployment && checked?.owner === recoveryOwner && (
         <ReviewDialog
@@ -1195,7 +1204,7 @@ function PendingTransferCard({
           {error && <p role="alert">{error}</p>}
         </ReviewDialog>
       )}
-    </section>
+    </Dialog>
   );
 }
 
@@ -1205,15 +1214,39 @@ export function Bridge() {
   const runtime = useRuntimeCapabilities();
   const wallet = useStellarWallet();
   const checkpoint = useTransferCheckpoint();
+  const [openedRecovery, setOpenedRecovery] = useState<string | null>(null);
+  const recoveryKey = checkpoint ? recoveryDialogKey(checkpoint) : null;
+  const recoveryOpen = recoveryKey !== null && openedRecovery === recoveryKey;
+  useEffect(() => {
+    if (!recoveryKey) return;
+    let frame: number;
+    const openFromRecover = () => {
+      if (window.location.hash !== "#pending-recovery") return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (window.location.hash !== "#pending-recovery") return;
+        const { pathname, search } = window.location;
+        window.history.replaceState(window.history.state, "", `${pathname}${search}`);
+        setOpenedRecovery(recoveryKey);
+      });
+    };
+    openFromRecover();
+    window.addEventListener("hashchange", openFromRecover);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", openFromRecover);
+    };
+  }, [recoveryKey]);
   const checkpointStorageError = useCheckpointStorageError();
   const [source, setSource] = useState<SourceAsset>(USDC);
   const [destination, setDestination] = useState<DestinationKey>("sepolia");
   const [route, setRoute] = useState<BridgeRoute>(1);
+  const [routeSignal, setRouteSignal] = useState(0);
   const runtimeReady =
     runtime.deploymentReady && runtimeSigningAvailable(runtime.capabilities, route);
   const [amount, setAmount] = useState("");
+  const [showAmountShortcuts, setShowAmountShortcuts] = useState(false);
   const [recipient, setRecipient] = useState("");
-  const [touched, setTouched] = useState(false);
   const [picker, setPicker] = useState<"source" | "destination" | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [reviewApproval, setReviewApproval] = useState<WalletApprovalProvenance | null>(null);
@@ -1318,7 +1351,7 @@ export function Bridge() {
   );
   const lane = laneState?.key === laneKey ? laneState.value : null;
   const laneError = laneState?.key === laneKey ? laneState.error : null;
-  const quoteKey = `${TESTNET_CONFIGURATION_FINGERPRINT}:${laneKey}:${source.id}:${amount}:${recipient}:${quoteVersion}`;
+  const quoteKey = `${TESTNET_CONFIGURATION_FINGERPRINT}:${laneKey}:${source.id}:${amount}:${quoteVersion}`;
   const quote =
     quoted?.key === quoteKey && lane?.available && !laneRefreshing ? quoted.value : null;
   const quoteError = quoted?.key === quoteKey ? quoted.error : null;
@@ -1327,7 +1360,7 @@ export function Bridge() {
     feeCooldown?.key === quoteKey
       ? Math.max(0, Math.ceil((feeCooldown.until - feeClock) / 1000))
       : 0;
-  const simKey = `${quoteKey}:${wallet.address}`;
+  const simKey = `${quoteKey}:${wallet.address}:${recipient}:${quote?.bridge.observedAt ?? ""}`;
   const simulation = simulatedState?.key === simKey ? simulatedState.value : null;
   const simulationError = simulatedState?.key === simKey ? simulatedState.error : null;
   const balances = accounts?.account === wallet.address ? accounts.assets : [];
@@ -1414,24 +1447,33 @@ export function Bridge() {
         });
 
   const locked = busy || checkpoint !== null || checkpointStorageError !== null;
-  let inputError: string | null = null;
-  let valid = false;
+  const quickAmountBase =
+    !locked && wallet.address && walletAsset && trustlineOk
+      ? source.id === XLM.id
+        ? xlmSpendable -
+          XLM_MINIMUM_RESERVE -
+          (quote?.bridge.route === 1 ? quote.bridge.relayGas : 0n)
+        : (conservativeMax ?? spendableUnits ?? 0n)
+      : 0n;
+  const quickAmountsOpen = showAmountShortcuts && quickAmountBase > 0n;
   const amountValidation = validateAmount(amount, translations);
-  if (amount.trim() && recipient.trim()) {
+  let recipientError: string | null = null;
+  if (recipient.trim()) {
     try {
-      if (!amountValidation.valid) throw new Error(amountValidation.message);
       validateRecipient(recipient, destination);
-      valid = true;
     } catch (cause) {
-      inputError = errorMessage(cause);
+      recipientError = errorMessage(cause);
     }
   }
+  const recipientReady = recipient.trim() !== "" && recipientError === null;
+  const valid = amountValidation.valid && recipientReady;
+  const recipientHint = amountValidation.valid && !recipient.trim() && !locked;
   const fetching =
     runtimeReady &&
-    valid &&
+    amountValidation.valid &&
     !locked &&
     !laneError &&
-    (!lane || (lane.available && quoted?.key !== quoteKey));
+    (!lane || (lane.available && (laneRefreshing || quoted?.key !== quoteKey)));
   const simulating =
     runtimeReady &&
     valid &&
@@ -1441,13 +1483,6 @@ export function Bridge() {
     !locked &&
     simulatedState?.key !== simKey;
   const chain = destinationFor(destination);
-  const deploymentMismatch = deploymentIdentityMismatch(TESTNET.router, TESTNET.token);
-  const destinationRepresentation =
-    route === 0
-      ? chain.usdc
-      : lane?.available && lane.destinationToken
-        ? lane.destinationToken
-        : null;
   const waitController = useRef<AbortController | null>(null);
   const waitGeneration = useRef(0);
   const [shareStatus, setShareStatus] = useState<string | null>(null);
@@ -1498,14 +1533,17 @@ export function Bridge() {
     }
   };
 
-  const invalidateQuote = useCallback(() => {
-    setQuoteVersion((version) => version + 1);
-    setQuoted(null);
+  const clearReview = useCallback(() => {
     setReviewing(false);
     setReviewApproval(null);
     setReviewed(null);
     setQuoteDiff(null);
   }, []);
+  const invalidateQuote = useCallback(() => {
+    setQuoteVersion((version) => version + 1);
+    setQuoted(null);
+    clearReview();
+  }, [clearReview]);
 
   useEffect(() => {
     if (!runtime.deploymentUpdateAvailable) return;
@@ -1542,7 +1580,7 @@ export function Bridge() {
     };
   }, [wallet.address, result, refresh]);
   useEffect(() => {
-    if (!runtimeReady || !valid || !lane?.available || locked) return;
+    if (!runtimeReady || !amountValidation.valid || !lane?.available || locked) return;
     const generation = quoteGeneration.current.next();
     let active = true;
     const timer = setTimeout(() => {
@@ -1570,7 +1608,17 @@ export function Bridge() {
       active = false;
       clearTimeout(timer);
     };
-  }, [runtimeReady, valid, lane, locked, destination, activeSource, amount, route, quoteKey]);
+  }, [
+    runtimeReady,
+    amountValidation.valid,
+    lane,
+    locked,
+    destination,
+    activeSource,
+    amount,
+    route,
+    quoteKey,
+  ]);
   useEffect(() => {
     const sender = wallet.address;
     // Conversion funds the later bridge. Simulate that bridge only after conversion confirms.
@@ -1770,10 +1818,12 @@ export function Bridge() {
       getCurrentAccount: () => liveReview.current.account ?? null,
       isSuperseded,
       onSigned: async (hash) => {
-        await commitCheckpoint(pending("conversion", hash));
+        const saved = await commitCheckpoint(pending("conversion", hash));
+        if (saved) setOpenedRecovery(recoveryDialogKey(saved));
       },
       onAccountSwitch: async (hash) => {
-        await commitCheckpoint(pending("conversion", hash));
+        const saved = await commitCheckpoint(pending("conversion", hash));
+        if (saved) setOpenedRecovery(recoveryDialogKey(saved));
       },
     };
     const bridgeReconcile: SubmissionReconciliation = {
@@ -1783,11 +1833,17 @@ export function Bridge() {
       isSuperseded,
       onSigned: async (hash) => {
         const saved = await commitCheckpoint(pending("bridge", hash));
-        if (saved) await rememberLocalTransfer({ checkpoint: saved, sourceStatus: "unknown" });
+        if (saved) {
+          setOpenedRecovery(recoveryDialogKey(saved));
+          await rememberLocalTransfer({ checkpoint: saved, sourceStatus: "unknown" });
+        }
       },
       onAccountSwitch: async (hash) => {
         const saved = await commitCheckpoint(pending("bridge", hash));
-        if (saved) await rememberLocalTransfer({ checkpoint: saved, sourceStatus: "unknown" });
+        if (saved) {
+          setOpenedRecovery(recoveryDialogKey(saved));
+          await rememberLocalTransfer({ checkpoint: saved, sourceStatus: "unknown" });
+        }
       },
     };
     try {
@@ -1859,20 +1915,18 @@ export function Bridge() {
       setPhase(null);
     }
   };
-  const reset = async () => {
+  const reset = async (dismiss = false) => {
     if (!checkpoint) return;
-    try {
-      await commitCheckpoint(null, checkpoint);
-      setResult(null);
-      setError(null);
-      setReviewed(null);
-      setQuoteDiff(null);
-      setAmount("");
-      setSimulatedState(null);
-      setRefresh((value) => value + 1);
-    } catch (cause) {
-      setError(errorMessage(cause));
-    }
+    if (dismiss) await dismissCheckpoint(checkpoint);
+    else await commitCheckpoint(null, checkpoint);
+    setOpenedRecovery(null);
+    setResult(null);
+    setError(null);
+    clearReview();
+    setAmount("");
+    setSimulatedState(null);
+    setRefresh((value) => value + 1);
+    requestAnimationFrame(() => document.getElementById("send-amount")?.focus());
   };
   const insufficient = quote && spendableUnits !== undefined && spendableUnits < quote.sourceAmount;
   // Exceeds route liquidity even when the wallet balance is sufficient.
@@ -1910,94 +1964,82 @@ export function Bridge() {
       ? trustlineReserveImpact(reserve, reviewed.quote.conversion, reviewed.addTrustline)
       : null;
   const reviewedReserveInsufficient = !!reviewedImpact && reviewedImpact.projectedSpendable < 0n;
-  let recipientProblem = false;
-  if (recipient.trim()) {
-    try {
-      validateRecipient(recipient);
-    } catch {
-      recipientProblem = true;
-    }
-  }
-  const amountProblem = amount.trim() !== "" && !amountValidation.valid;
-  const sourceReadBlocked =
-    valid &&
-    !!wallet.address &&
-    (sourceBalance === undefined ||
-      !trustlineOk ||
-      xlmStatus !== "ok" ||
-      trustlineReserveUnknown ||
-      trustlineReserveInsufficient);
-  const routeReadBlocked =
+  const amountFieldError =
+    amount.trim() && !amountValidation.valid
+      ? amountValidation.message
+      : insufficient
+        ? `The amount exceeds your spendable ${source.code} balance.`
+        : exceedsFlow
+          ? `Maximum bridgeable: ${formatUnits(conservativeMax, 7)} USDC.`
+          : null;
+  const feeCapability = runtime.capabilities.routes[route === 0 ? "cctp" : "relay"];
+  const reviewBlocked =
+    !valid ||
+    !!amountFieldError ||
     !runtimeReady ||
-    !!laneError ||
-    (valid && lane !== null && !lane.available) ||
-    !!quoteError ||
-    !!simulationError;
-  const validationSummary = [
-    amountProblem ? { id: "send-amount", label: "amount" } : null,
-    recipientProblem ? { id: "recipient", label: "destination wallet" } : null,
-    insufficient || exceedsFlow ? { id: "send-amount", label: "amount and available limit" } : null,
-    sourceReadBlocked ? { id: "bridge-action-help", label: "balance and reserve checks" } : null,
-    routeReadBlocked ? { id: "bridge-action-help", label: "route and fee checks" } : null,
-    error || wallet.error
-      ? {
-          id: checkpoint ? "pending-recovery-message" : "bridge-action-help",
-          label: "recovery guidance",
-        }
-      : null,
-  ].filter((item): item is { id: string; label: string } => item !== null);
-  const actionHelp = checkpoint
-    ? "Check the saved source transaction before approving another transfer."
-    : !runtimeReady
-      ? message(
-          runtime.capabilities.routes[route === 0 ? "cctp" : "relay"] === "missing"
-            ? "staticFeeUnavailable"
-            : "runtimeUnknown",
-        )
-      : refreshing || fetching
-        ? "Wait while the current route and fee estimate are loaded."
-        : simulating
-          ? "Wait while the current transaction simulation is checked."
-          : busy
-            ? "An approval or source transaction check is already in progress."
-            : amountProblem || recipientProblem || !valid
-              ? "Enter a valid amount and destination wallet before reviewing."
+    !quote ||
+    (!quote.conversion && !simulation) ||
+    locked ||
+    xlmStatus !== "ok" ||
+    sourceBalance === undefined ||
+    activeSource.trustline === "frozen" ||
+    activeSource.trustline === "unauthorized" ||
+    trustlineReserveUnknown ||
+    trustlineReserveInsufficient ||
+    !wallet.isReady;
+  const actionHelp =
+    checkpoint || !amountValidation.valid || amountFieldError
+      ? ""
+      : !runtimeReady
+        ? !runtime.deploymentReady || feeCapability === "checking"
+          ? "Checking bridge availability…"
+          : "Live fees are unavailable for this route."
+        : !recipientReady || fetching
+          ? ""
+          : simulating
+            ? "Wait while the current transaction simulation is checked."
+            : busy
+              ? "An approval or source transaction check is already in progress."
               : !wallet.address
-                ? "Connect your Stellar wallet to check its balance and review this transfer."
+                ? "Connect your Stellar wallet to review this transfer."
                 : laneError || (lane && !lane.available)
                   ? (lane?.reason ?? "Network verification is unavailable. Refresh to try again.")
                   : quoteError
                     ? "The route or fee read failed. Refresh to retry before reviewing."
                     : simulationError
                       ? "The transaction check failed. Refresh to retry before reviewing."
-                      : insufficient || exceedsFlow
-                        ? "Reduce the amount to fit your spendable balance and the available route limit."
-                        : sourceBalance === undefined
-                          ? "Your current source balance has not been confirmed. Refresh to retry."
-                          : !trustlineOk
-                            ? "This source asset is not authorized for spending. Choose an available asset."
-                            : xlmStatus !== "ok" ||
-                                trustlineReserveUnknown ||
-                                trustlineReserveInsufficient
-                              ? "The account reserve and network fee checks must pass before reviewing."
-                              : !quote || (!quote.conversion && !simulation)
-                                ? "Wait for the current route and transaction checks to finish."
-                                : "Quote and balance checks complete. Review the exact amounts to continue. No transaction has been submitted.";
+                      : sourceBalance === undefined
+                        ? "Your current source balance has not been confirmed. Refresh to retry."
+                        : !trustlineOk
+                          ? "This source asset is not authorized for spending. Choose an available asset."
+                          : xlmStatus !== "ok" ||
+                              trustlineReserveUnknown ||
+                              trustlineReserveInsufficient
+                            ? "The account reserve and network fee checks must pass before reviewing."
+                            : !quote || (!quote.conversion && !simulation)
+                              ? "Wait for the current route and transaction checks to finish."
+                              : "";
 
   return (
     <>
-      {checkpoint && (
-        <PendingTransferCard
+      {checkpoint && recoveryOpen && (
+        <PendingTransferDialog
           key={JSON.stringify([checkpoint, wallet.address])}
           checkpoint={checkpoint}
           busy={busy}
+          sourceResult={result}
+          onStopWaiting={
+            busy && phase === "pending" ? () => waitController.current?.abort() : undefined
+          }
+          onAdvance={(saved) => {
+            setOpenedRecovery(recoveryDialogKey(saved));
+          }}
           onReset={reset}
         />
       )}
       <section
-        className={styles.panel}
+        className={`${styles.panel} ${styles.transferPanel}`}
         aria-labelledby="bridge-heading"
-        aria-busy={fetching || simulating || refreshing}
       >
         <div className={styles.heading}>
           <div>
@@ -2022,10 +2064,24 @@ export function Bridge() {
             <RefreshCw size={17} aria-hidden="true" />
           </button>
         </div>
-        <div className={styles.assetPanel}>
+        <div
+          className={`${styles.assetPanel} ${styles.sendPanel}`}
+          data-invalid={amountFieldError ? "true" : undefined}
+          data-quick-amounts={quickAmountsOpen ? "open" : undefined}
+          onPointerLeave={(event) => {
+            if (
+              event.pointerType === "mouse" &&
+              !document.activeElement?.closest("#source-amount-shortcuts")
+            )
+              setShowAmountShortcuts(false);
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setShowAmountShortcuts(false);
+          }}
+        >
           <div className={styles.fieldHeading}>
-            <label htmlFor="send-amount">You send</label>
-            <span>
+            <label htmlFor="send-amount">Send</label>
+            <span className={styles.sourceNetwork}>
               <span className={styles.chainDot} />
               Stellar Testnet
             </span>
@@ -2034,12 +2090,8 @@ export function Bridge() {
             <input
               id="send-amount"
               aria-label="Amount to send"
-              aria-describedby={
-                validationSummary.length
-                  ? "send-amount-help bridge-validation-summary"
-                  : "send-amount-help"
-              }
-              aria-invalid={amountProblem || !!insufficient || exceedsFlow}
+              aria-describedby={amountFieldError ? "send-amount-error" : undefined}
+              aria-invalid={!!amountFieldError}
               inputMode="decimal"
               autoComplete="off"
               value={amount}
@@ -2051,82 +2103,93 @@ export function Bridge() {
                 setError(null);
               }}
             />
-            {wallet.address && walletAsset && source.id !== "native" && (
+            <div className={styles.sourceToken}>
               <button
                 type="button"
-                className={styles.maxSpend}
-                aria-label="Use spendable balance"
-                aria-describedby="bridge-action-help"
-                disabled={
-                  locked ||
-                  conservativeMax === null ||
-                  activeSource.trustline === "frozen" ||
-                  activeSource.trustline === "unauthorized"
-                }
+                className={styles.tokenSelector}
+                aria-label="Choose source token"
+                aria-describedby={sourceBalance !== undefined ? "source-token-balance" : undefined}
+                disabled={locked}
                 onClick={() => {
-                  if (conservativeMax !== null) {
-                    setAmount(formatUnits(conservativeMax, 7));
-                    invalidateQuote();
-                    setError(null);
-                  }
+                  setShowAmountShortcuts(false);
+                  setPicker("source");
                 }}
               >
-                Max
+                <AssetIcon code={source.code} />
+                <span>{source.code}</span>
+                <ChevronDown size={15} aria-hidden="true" />
               </button>
-            )}
-            <button
-              type="button"
-              className={styles.tokenSelector}
-              aria-label="Choose source token"
-              disabled={busy}
-              onClick={() => {
-                setPicker("source");
-              }}
-            >
-              <AssetIcon code={source.code} />
-              <span>{source.code}</span>
-              <ChevronDown size={15} aria-hidden="true" />
-            </button>
+              {sourceBalance !== undefined && quickAmountBase > 0n ? (
+                <>
+                  <button
+                    type="button"
+                    className={`${styles.tokenBalance} ${styles.balanceTrigger}`}
+                    aria-label="Balance shortcuts"
+                    aria-describedby="source-token-balance"
+                    aria-expanded={quickAmountsOpen}
+                    aria-controls="source-amount-shortcuts"
+                    onPointerEnter={(event) => {
+                      if (event.pointerType === "mouse") setShowAmountShortcuts(true);
+                    }}
+                    onClick={() => {
+                      setShowAmountShortcuts((visible) => !visible);
+                    }}
+                  >
+                    <span id="source-token-balance">
+                      {sourceBalance} {source.code}
+                    </span>
+                    <Wallet size={12} aria-hidden="true" />
+                  </button>
+                  <div
+                    id="source-amount-shortcuts"
+                    className={styles.amountShortcuts}
+                    role="group"
+                    aria-label="Use spendable balance"
+                    hidden={!quickAmountsOpen}
+                  >
+                    {amountShortcuts.map((percentage) => {
+                      const units = (quickAmountBase * BigInt(percentage)) / 100n;
+                      return (
+                        <button
+                          type="button"
+                          key={percentage}
+                          disabled={units === 0n}
+                          onClick={() => {
+                            setAmount(formatUnits(units, 7));
+                            setShowAmountShortcuts(false);
+                            invalidateQuote();
+                            setError(null);
+                            document.getElementById("send-amount")?.focus();
+                          }}
+                        >
+                          {percentage === 100 ? "Max" : `${percentage}%`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                sourceBalance !== undefined && (
+                  <span id="source-token-balance" className={styles.tokenBalance}>
+                    {sourceBalance} {source.code}
+                  </span>
+                )
+              )}
+            </div>
           </div>
-          <p id="send-amount-help" className={styles.balance} aria-live="polite">
-            {amountValidation.valid ? message("amountValid") : amountValidation.message}
-          </p>
-          <p className={styles.balance}>
-            {wallet.address
-              ? sourceBalance !== undefined
-                ? source.id === XLM.id
-                  ? xlmAsset?.nativeMinimumReserve !== undefined
-                    ? `Balance: ${sourceBalance} XLM (${xlmAsset.available} spendable after reserve and fees)`
-                    : "Balance: " +
-                      sourceBalance +
-                      " XLM (spendable amount unconfirmed. Refresh to retry.)"
-                  : walletAsset?.sellingLiabilities &&
-                      parseUnits(walletAsset.sellingLiabilities, 7) > 0n
-                    ? `Balance: ${sourceBalance} ${source.code} (Spendable: ${spendableBalance(walletAsset)} ${source.code})`
-                    : `Balance: ${sourceBalance} ${source.code}`
-                : (accounts?.error ?? "Reading your balance...")
-              : "Choose any liquid Stellar asset"}
-          </p>
-          <p className={styles.balance}>
-            {issuerVerificationLabel(activeSource)}. {trustlineLabel(activeSource)}.
-          </p>
-          {source.issuer && source.id !== USDC.id && (
-            <a
-              className={styles.balance}
-              href={`https://stellar.expert/explorer/testnet/asset/${source.code}-${source.issuer}`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Issuer: {source.issuer.slice(0, 7)}...{source.issuer.slice(-7)}
-            </a>
-          )}
+          <span id="send-amount-error" className="visuallyHidden" aria-live="polite">
+            {amountFieldError}
+          </span>
         </div>
         <div className={styles.connector} aria-hidden="true">
+          {routeSignal > 0 && (
+            <span key={routeSignal} className={styles.routeSignal} data-route-signal />
+          )}
           <ArrowDown size={18} />
         </div>
         <div className={`${styles.assetPanel} ${styles.receivePanel}`}>
           <div className={styles.fieldHeading}>
-            <span>You receive{route === 0 ? " at least" : ""}</span>
+            <span>Receive</span>
             <button
               type="button"
               className={styles.networkSelector}
@@ -2141,22 +2204,27 @@ export function Bridge() {
             </button>
           </div>
           <div className={styles.amountRow}>
-            {fetching ? (
-              <>
-                <span className={styles.skeleton} data-motion="decorative" aria-hidden="true" />
-                <span className="visuallyHidden">Receive amount pending route quote.</span>
-              </>
-            ) : (
-              <output aria-label="Minimum received" className={styles.receiveAmount}>
-                {runtimeReady && quote ? (
-                  formatUnits(quote.bridge.destinationAmount, destinationDecimals(route))
-                ) : (
-                  <span className={styles.emptyAmount}>
-                    {quoteError || (valid && !runtimeReady) ? message("amountUnavailable") : "0.00"}
-                  </span>
-                )}
-              </output>
-            )}
+            <output aria-label="Minimum received" className={styles.receiveAmount}>
+              {fetching ? (
+                <span className={styles.quoteLoading}>
+                  <LoaderCircle
+                    className={styles.spinner}
+                    size={18}
+                    aria-hidden="true"
+                    data-motion="decorative"
+                  />
+                  Getting a quote…
+                </span>
+              ) : runtimeReady && quote ? (
+                formatUnits(quote.bridge.destinationAmount, destinationDecimals(route))
+              ) : (
+                <span className={styles.emptyAmount}>
+                  {quoteError || (amountValidation.valid && !runtimeReady)
+                    ? message("amountUnavailable")
+                    : "-"}
+                </span>
+              )}
+            </output>
             <button
               type="button"
               className={styles.tokenSelector}
@@ -2171,103 +2239,6 @@ export function Bridge() {
               <ChevronDown size={15} aria-hidden="true" />
             </button>
           </div>
-          <p className={styles.balance}>
-            {route === 0
-              ? "Circle CCTP delivers native USDC after Stellar source confirmation; destination delivery is separate."
-              : "Axelar ITS delivers a representation of Stellar USDC, not Circle's native USDC. Destination delivery is separate."}
-          </p>
-          <details className={styles.identityDetails}>
-            <summary>Inspect canonical USDC identity</summary>
-            <p>
-              Stellar USDC is identified by its code and issuer. The configured token contract and
-              router are compared with the checked-in Stellar Testnet deployment; a mismatch blocks
-              bridge readiness.
-            </p>
-            <dl>
-              <div>
-                <dt>Stellar asset</dt>
-                <dd>{STELLAR_DEPLOYMENT.usdcCode} (7 decimals)</dd>
-              </div>
-              <div>
-                <dt>Canonical issuer</dt>
-                <dd>
-                  <CopyableAddress
-                    value={STELLAR_DEPLOYMENT.usdcIssuer}
-                    label="canonical USDC issuer"
-                  />
-                </dd>
-              </div>
-              <div>
-                <dt>Configured Stellar token contract (SAC)</dt>
-                <dd>
-                  <CopyableAddress value={TESTNET.token} label="configured Stellar USDC contract" />
-                </dd>
-              </div>
-              <div>
-                <dt>Verified deployment token contract</dt>
-                <dd>
-                  <CopyableAddress
-                    value={STELLAR_DEPLOYMENT.usdcToken}
-                    label="verified Stellar USDC contract"
-                  />
-                </dd>
-              </div>
-              <div>
-                <dt>Configured bridge router</dt>
-                <dd>
-                  <CopyableAddress value={TESTNET.router} label="configured bridge router" />
-                </dd>
-              </div>
-              <div>
-                <dt>Verified deployment router</dt>
-                <dd>
-                  <CopyableAddress
-                    value={STELLAR_DEPLOYMENT.router}
-                    label="verified deployment router"
-                  />
-                </dd>
-              </div>
-              <div>
-                <dt>Deployment identity</dt>
-                <dd role={deploymentMismatch ? "alert" : "status"}>
-                  {deploymentMismatch ??
-                    "Configured router and USDC contract match the verified deployment."}
-                </dd>
-              </div>
-              <div>
-                <dt>Selected destination representation</dt>
-                <dd>
-                  {route === 0
-                    ? "Circle CCTP native USDC (6 decimals)"
-                    : "Axelar ITS USDC representation (7 decimals)"}
-                  {destinationRepresentation ? (
-                    <CopyableAddress
-                      value={destinationRepresentation}
-                      label={
-                        route === 0 ? "native destination USDC contract" : "ITS destination token"
-                      }
-                    />
-                  ) : (
-                    <span className={styles.identityNotice}>
-                      Address is shown after the ITS lane is independently verified.
-                    </span>
-                  )}
-                </dd>
-              </div>
-              {route === 1 && (
-                <div>
-                  <dt>Axelar ITS service</dt>
-                  <dd>
-                    <CopyableAddress value={chain.its} label="Axelar ITS service contract" />
-                  </dd>
-                </div>
-              )}
-            </dl>
-            <p>
-              Stellar source confirmation starts processing; it does not confirm destination
-              delivery. Track the destination leg separately.
-            </p>
-          </details>
         </div>
         <div className={styles.recipientField}>
           <label htmlFor="recipient">
@@ -2276,39 +2247,32 @@ export function Bridge() {
           <input
             id="recipient"
             aria-label={`Recipient on ${chain.name}`}
-            aria-invalid={recipientProblem}
-            aria-describedby={validationSummary.length ? "bridge-validation-summary" : undefined}
+            aria-invalid={!!recipientError}
+            aria-describedby={
+              recipientError ? "recipient-error" : recipientHint ? "recipient-next" : undefined
+            }
             autoComplete="off"
             spellCheck={false}
             placeholder="0x..."
             value={recipient}
             disabled={locked}
-            onBlur={() => {
-              setTouched(true);
-            }}
             onChange={(event) => {
               setRecipient(event.target.value);
-              invalidateQuote();
+              setSimulatedState(null);
+              clearReview();
               setError(null);
             }}
           />
+          <span id="recipient-error" className="visuallyHidden" aria-live="polite">
+            {recipientError}
+          </span>
+          {recipientHint && (
+            <p id="recipient-next" className={styles.reviewNote}>
+              Enter a wallet address on {chain.name} to review the transfer.
+            </p>
+          )}
         </div>
-        {fetching ? (
-          <div className={styles.fetching} role="status">
-            <span className={styles.fetchOrbit} data-motion="decorative" aria-hidden="true">
-              <LoaderCircle size={22} />
-            </span>
-            <div>
-              <strong>Finding your route</strong>
-              <span>{message("routeLoading")}</span>
-            </div>
-            <span className={styles.fetchDots} data-motion="decorative" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </span>
-          </div>
-        ) : quote ? (
+        {quote && (
           <details className={styles.routeDetails}>
             <summary>
               <span className={styles.routeIdentity}>
@@ -2340,57 +2304,7 @@ export function Bridge() {
               }}
             />
             {quote.conversion && <ConversionDetails conversion={quote.conversion} />}
-            <p className={styles.assetNote}>
-              Quoted at Stellar ledger {quote.bridge.ledger}. Fees are checked again before signing.
-            </p>
-            <p className={styles.assetNote}>
-              Estimates and approved budgets are separate. Axelar gas is approved in XLM, Circle
-              forwarding is approved in USDC, and any refund depends on provider behavior.
-            </p>
           </details>
-        ) : (
-          !locked && (
-            <p className={styles.quotePrompt}>
-              {!runtimeReady && valid
-                ? message(
-                    runtime.capabilities.routes[route === 0 ? "cctp" : "relay"] === "missing"
-                      ? "staticFeeUnavailable"
-                      : "runtimeUnknown",
-                  )
-                : lane?.available
-                  ? "Enter an amount and destination wallet to find your route."
-                  : (lane?.reason ??
-                    (laneError
-                      ? "Network verification is unavailable. Refresh to try again."
-                      : "Checking bridge availability..."))}
-            </p>
-          )
-        )}
-        {validationSummary.length > 0 && (
-          <nav
-            id="bridge-validation-summary"
-            aria-label="Transfer review checks"
-            className={styles.validationSummary}
-          >
-            <strong>Review before continuing</strong>
-            <ul>
-              {validationSummary.map((item) => (
-                <li key={`${item.id}-${item.label}`}>
-                  <a
-                    href={`#${item.id}`}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      const target = document.getElementById(item.id);
-                      target?.focus();
-                      target?.scrollIntoView({ block: "center" });
-                    }}
-                  >
-                    Review {item.label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
         )}
         {checkpointStorageError && (
           <p role="alert" className={styles.error}>
@@ -2404,19 +2318,9 @@ export function Bridge() {
             <span>{quoteDiagnostic.nextStep}</span>
           </div>
         ) : (
-          (error ??
-            wallet.error ??
-            wallet.networkMismatch ??
-            quoteError ??
-            laneError ??
-            (touched && inputError)) && (
+          (error ?? wallet.error ?? wallet.networkMismatch ?? quoteError ?? laneError) && (
             <p role="alert" className={styles.error}>
-              {error ??
-                wallet.error ??
-                wallet.networkMismatch ??
-                quoteError ??
-                laneError ??
-                inputError}
+              {error ?? wallet.error ?? wallet.networkMismatch ?? quoteError ?? laneError}
               {quoteError &&
                 conversionPathIssue(new Error(quoteError)) === "temporary" &&
                 " Refresh and try again."}
@@ -2435,18 +2339,6 @@ export function Bridge() {
           >
             {retryFeeSeconds > 0 ? `Retry quote in ${retryFeeSeconds} seconds` : "Retry fee quote"}
           </button>
-        )}
-        {insufficient && (
-          <p role="alert" className={styles.error}>
-            {walletAsset?.sellingLiabilities && parseUnits(walletAsset.sellingLiabilities, 7) > 0n
-              ? `Your spendable ${source.code} balance (${spendableBalance(walletAsset)} ${source.code}) is lower than this amount due to selling liabilities.`
-              : `Your ${source.code} balance is lower than this amount.`}
-          </p>
-        )}
-        {exceedsFlow && (
-          <p role="alert" className={styles.error}>
-            {`This amount exceeds the available route limit. Maximum bridgeable: ${formatUnits(conservativeMax, 7)} USDC.`}
-          </p>
         )}
         {quoteDiff && (
           <section className={styles.quoteDiff} aria-label="Refreshed quote comparison">
@@ -2491,7 +2383,7 @@ export function Bridge() {
         {quote?.conversion && needsTrustline && reserveError && (
           <p className={styles.error}>{reserveError}</p>
         )}
-        {result?.failure && (
+        {!checkpoint && result?.failure && (
           <p role="status" className={styles.assetNote}>
             {result.failure.stage === "broadcast"
               ? message("sourceBroadcastUnknown")
@@ -2499,14 +2391,14 @@ export function Bridge() {
             {message("sourceCheckBeforeApproval")}
           </p>
         )}
-        {busy && (
+        {!checkpoint && busy && (
           <p role="status" className={styles.progress}>
             <LoaderCircle className={styles.spinner} size={16} aria-hidden="true" />
             {message(step === "conversion" ? "stepConversion" : "stepBridge")}:{" "}
             {phaseMessage(phase, translations)}.
           </p>
         )}
-        {busy && phase === "pending" && (
+        {!checkpoint && busy && phase === "pending" && (
           <button
             type="button"
             className={styles.secondary}
@@ -2515,22 +2407,18 @@ export function Bridge() {
             {message("stopWaiting")}
           </button>
         )}
-        <button
-          type="button"
-          className={styles.secondary}
-          disabled={busy}
-          onClick={() => {
-            void shareConfiguration();
-          }}
-        >
-          Share transfer configuration
-        </button>
-        {shareStatus && (
-          <p role="status" className={styles.reviewNote}>
-            {shareStatus}
-          </p>
-        )}
-        {!wallet.isConnected ? (
+        {checkpoint ? (
+          <button
+            id={recoveryOpen ? undefined : "pending-recovery"}
+            type="button"
+            className={styles.primary}
+            onClick={() => {
+              setOpenedRecovery(recoveryKey);
+            }}
+          >
+            Check saved record <ArrowRight size={18} aria-hidden="true" />
+          </button>
+        ) : !wallet.isConnected ? (
           <button
             type="button"
             className={styles.primary}
@@ -2544,83 +2432,80 @@ export function Bridge() {
             <ArrowUpRight size={18} aria-hidden="true" />
           </button>
         ) : (
-          !checkpoint && (
-            <button
-              ref={reviewAction}
-              aria-describedby="bridge-action-help"
-              aria-busy={fetching || simulating}
-              type="button"
-              className={styles.primary}
-              disabled={
-                !runtimeReady ||
-                !quote ||
-                (!quote.conversion && !simulation) ||
-                busy ||
-                !!insufficient ||
-                xlmStatus !== "ok" ||
-                sourceBalance === undefined ||
-                activeSource.trustline === "frozen" ||
-                activeSource.trustline === "unauthorized" ||
-                trustlineReserveUnknown ||
-                trustlineReserveInsufficient ||
-                !wallet.isReady
-              }
-              onClick={() => {
-                if (
-                  !runtimeReady ||
-                  !wallet.address ||
-                  !quote ||
-                  (!quote.conversion && !simulation) ||
-                  !wallet.isReady
-                )
-                  return;
-                const intent = makeReviewedIntent(
-                  wallet.address,
-                  quote.source,
-                  recipient,
-                  quote.bridge,
-                  quote.sourceAmount,
-                  quote.conversion?.sourceMax ?? null,
-                  quote.conversion ? "conversion" : "bridge",
-                  destination,
-                  route,
-                );
-                setReviewApproval({
-                  account: wallet.address,
-                  network: TESTNET.networkPassphrase,
-                  operation: quote.conversion ? "conversion" : "bridge",
-                });
-                setReviewed({
-                  key: quoteKey,
-                  quote,
-                  intent,
-                  simulation,
-                  addTrustline: needsTrustline,
-                });
-                setQuoteDiff(null);
-                setReviewing(true);
-              }}
-            >
-              {fetching
-                ? "Finding your route..."
-                : wallet.networkMismatch
-                  ? "Switch to Stellar Testnet"
-                  : simulating
-                    ? "Estimating bridge fees..."
-                    : simulationError
-                      ? "Refresh to retry simulation"
-                      : message("reviewTransfer")}
-              <ArrowRight size={18} aria-hidden="true" />
-            </button>
-          )
+          <button
+            ref={reviewAction}
+            aria-describedby="bridge-action-help"
+            aria-busy={fetching || simulating}
+            type="button"
+            className={styles.primary}
+            disabled={reviewBlocked}
+            onClick={() => {
+              if (reviewBlocked || !wallet.address) return;
+              const intent = makeReviewedIntent(
+                wallet.address,
+                quote.source,
+                recipient,
+                quote.bridge,
+                quote.sourceAmount,
+                quote.conversion?.sourceMax ?? null,
+                quote.conversion ? "conversion" : "bridge",
+                destination,
+                route,
+              );
+              setReviewApproval({
+                account: wallet.address,
+                network: TESTNET.networkPassphrase,
+                operation: quote.conversion ? "conversion" : "bridge",
+              });
+              setReviewed({
+                key: quoteKey,
+                quote,
+                intent,
+                simulation,
+                addTrustline: needsTrustline,
+              });
+              setQuoteDiff(null);
+              setReviewing(true);
+            }}
+          >
+            {wallet.networkMismatch
+              ? "Switch to Stellar Testnet"
+              : simulating
+                ? "Estimating bridge fees..."
+                : simulationError
+                  ? "Refresh to retry simulation"
+                  : message("reviewTransfer")}
+            <ArrowRight size={18} aria-hidden="true" />
+          </button>
         )}
-        <p id="bridge-action-help" tabIndex={-1} role="status" className={styles.reviewNote}>
+        <p id="bridge-action-help" role="status" className={styles.reviewNote} hidden={!actionHelp}>
           {actionHelp}
         </p>
-        <p className={styles.feeNote}>
-          <ShieldCheck size={13} aria-hidden="true" />
-          You stay in control. Your wallet signs every transaction.
-        </p>
+        {runtime.deploymentReady &&
+          feeCapability !== "available" &&
+          feeCapability !== "checking" && (
+            <button type="button" className={styles.secondary} onClick={runtime.refresh}>
+              Retry live fees
+            </button>
+          )}
+        <details className={styles.support}>
+          <summary>
+            Share transfer setup <ChevronDown size={14} aria-hidden="true" />
+          </summary>
+          <button
+            type="button"
+            className={styles.secondary}
+            disabled={busy}
+            onClick={() => void shareConfiguration()}
+          >
+            Copy setup link
+          </button>
+          {shareStatus && (
+            <p role="status" className={styles.reviewNote}>
+              {shareStatus}
+            </p>
+          )}
+        </details>
         <details className={styles.support}>
           <summary>
             New to testnet? Get started <ChevronDown size={14} aria-hidden="true" />
@@ -2640,8 +2525,6 @@ export function Bridge() {
             Add the USDC trustline before using Circle&apos;s faucet. Conversion from another token
             can create the trustline with your signature.
           </p>
-          <p className={styles.address}>USDC issuer: {TESTNET.usdcIssuer}</p>
-          <p className={styles.address}>Router: {TESTNET.router}</p>
         </details>
       </section>
       {picker === "source" && (
@@ -2670,6 +2553,7 @@ export function Bridge() {
           destination={destination}
           route={route}
           onSelect={(next, bridge) => {
+            if (next !== destination || bridge !== route) setRouteSignal((signal) => signal + 1);
             setDestination(next);
             setRoute(bridge);
             invalidateQuote();
@@ -2812,23 +2696,6 @@ export function Bridge() {
               wallet.
             </p>
           )}
-          <p className={styles.reviewNote}>
-            Recovery saves source hashes in this browser. Private sessions and browser cleanup can
-            remove them; keep a copy of the signed source hash before leaving.
-          </p>
-          <p className={styles.reviewNote}>
-            Source confirmation starts the transfer. Destination delivery is verified separately.
-          </p>
-          <p className={styles.reviewNote}>
-            The signed transaction expires after {TRANSACTION_TIMEOUT_SECONDS} seconds. Expired
-            signatures are never broadcast; review again to create a fresh envelope.
-          </p>
-          {reviewed.simulation && (
-            <p className={styles.address}>
-              Operation: bridge_out_with_gas ({formatUnits(reviewed.simulation.totalFee, 7)} XLM
-              total envelope fee)
-            </p>
-          )}
           {simulationError && (
             <p role="alert" className={styles.error}>
               Simulation failed: {simulationError}. Approval blocked.
@@ -2837,475 +2704,5 @@ export function Bridge() {
         </ReviewDialog>
       )}
     </>
-  );
-}
-
-export function ClaimRecovery() {
-  const message = useMessages();
-  const translations = useTranslations();
-  const wallet = useStellarWallet();
-  const currentAccount = useRef(wallet.address);
-  useLayoutEffect(() => {
-    currentAccount.current = wallet.address;
-  }, [wallet.address]);
-  const [id, setId] = useState("");
-  const [claims, setClaims] = useState<PendingClaim[]>([]);
-  const [batchSupported, setBatchSupported] = useState<boolean | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<TransactionResult | null>(null);
-  const [claimPhase, setClaimPhase] = useState<TransactionPhase | null>(null);
-  const { checkpoint, blocked: claimStorageError } = useClaimSettlementCheckpoint();
-  const [recovery, setRecovery] = useState<CheckpointRecoveryResult | null>(null);
-  const settlementController = useRef<AbortController | null>(null);
-  const generation = useRef(0);
-  const mounted = useRef(true);
-  const statusAction = useRef<HTMLButtonElement>(null);
-  const resultAction = useRef<HTMLAnchorElement>(null);
-  const settlementFocusPending = useRef(false);
-  useEffect(() => {
-    if (busy || !settlementFocusPending.current) return;
-    settlementFocusPending.current = false;
-    const frame = requestAnimationFrame(() => {
-      const active = document.activeElement;
-      if (
-        active instanceof HTMLElement &&
-        active !== document.body &&
-        active.isConnected &&
-        !active.matches(":disabled")
-      )
-        return;
-      if (statusAction.current && !statusAction.current.disabled) statusAction.current.focus();
-      else resultAction.current?.focus();
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-    };
-  }, [busy, checkpoint, result]);
-  useEffect(() => {
-    mounted.current = true;
-    const activeGeneration = generation;
-    return () => {
-      mounted.current = false;
-      activeGeneration.current++;
-      settlementController.current?.abort();
-    };
-  }, []);
-  const saveSignedClaims = (account: string, reviewed: readonly PendingClaim[], hash: string) => {
-    const first = reviewed[0];
-    if (!first) throw new Error("No reviewed claim identity is available.");
-    saveClaimSettlementCheckpoint({
-      router: TESTNET.router,
-      account,
-      chain: "stellar-testnet",
-      deploymentHash: first.deployment.wasmHash,
-      claimId: reviewed.map((claim) => claim.id).join(","),
-      recipient: first.recipient,
-      token: first.token,
-      amount: reviewed.reduce((sum, claim) => sum + claim.amount, 0n).toString(),
-      claims: reviewed.map((claim) => ({
-        claimId: claim.id.toString(),
-        recipient: claim.recipient,
-        token: claim.token,
-        amount: claim.amount.toString(),
-      })),
-      txHash: hash,
-    });
-  };
-  const checkSettlement = async (saved: ClaimSettlementCheckpoint, signal?: AbortSignal) => {
-    const active = () => !signal?.aborted && mounted.current;
-    const outcome = await resolveClaimSettlementCheckpoint(saved, signal);
-    if (!active()) return outcome;
-    setRecovery(outcome);
-    if (outcome.status !== "unknown") {
-      const refreshed = await getClaims(
-        claimSettlementIdentities(saved).map((claim) => BigInt(claim.claimId)),
-      );
-      if (!active()) return outcome;
-      const identities = claimSettlementIdentities(saved);
-      if (
-        refreshed.some((claim, index) => {
-          const identity = identities[index];
-          if (!identity) return true;
-          return (
-            claim.id.toString() !== identity.claimId ||
-            claim.recipient !== identity.recipient ||
-            claim.token !== identity.token ||
-            claim.amount.toString() !== identity.amount ||
-            (outcome.status === "confirmed" && !claim.settled)
-          );
-        })
-      )
-        throw new Error(
-          "Claim evidence changed during reconciliation. The saved hash remains unresolved.",
-        );
-      saveClaimSettlementCheckpoint(null, saved);
-      setClaims(refreshed);
-      setResult({ txHash: saved.txHash, status: outcome.status });
-    }
-    return outcome;
-  };
-  const reconcileSettlement = async () => {
-    if (!checkpoint || busy || claimStorageError) return;
-    const saved = checkpoint;
-    const controller = new AbortController();
-    settlementController.current?.abort();
-    settlementController.current = controller;
-    setBusy(true);
-    setError(null);
-    try {
-      await checkSettlement(saved, controller.signal);
-    } catch (cause) {
-      if (!controller.signal.aborted && mounted.current) setError(errorMessage(cause));
-    } finally {
-      if (!controller.signal.aborted && mounted.current) setBusy(false);
-    }
-  };
-  const claimApproval: WalletApprovalProvenance | null = wallet.address
-    ? {
-        account: wallet.address,
-        network: TESTNET.networkPassphrase,
-        operation: "claim-settlement",
-      }
-    : null;
-  const lookup = async () => {
-    setBusy(true);
-    setError(null);
-    setClaims([]);
-    setResult(null);
-    try {
-      const ids = id
-        .split(/[\s,]+/)
-        .filter(Boolean)
-        .map((value) => BigInt(value));
-      setClaims(await getClaims(ids));
-      setBatchSupported(ids.length > 1 ? await batchClaimSettlementSupport() : null);
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const loadOpenClaims = async () => {
-    setBusy(true);
-    setError(null);
-    setClaims([]);
-    setResult(null);
-    try {
-      const response = await fetchClaims({
-        chain: "stellar-testnet",
-        settled: "false",
-        limit: "20",
-      });
-      const ids = response.claims.map((claim) => BigInt(claim.claimId));
-      setId(ids.join(", "));
-      setClaims(await getClaims(ids));
-      setBatchSupported(ids.length > 1 ? await batchClaimSettlementSupport() : null);
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const settleReviewed = async (reviewed: readonly PendingClaim[]) => {
-    if (!wallet.address || busy || checkpoint || claimStorageError || !reviewed.length) return;
-    const account = wallet.address;
-    const controller = new AbortController();
-    settlementController.current?.abort();
-    settlementController.current = controller;
-    const scope = ++generation.current;
-    const active = () =>
-      mounted.current && scope === generation.current && !controller.signal.aborted;
-    settlementFocusPending.current = true;
-    let lease: Awaited<ReturnType<typeof acquireClaimSettlementLease>> | undefined;
-    setBusy(true);
-    setError(null);
-    setRecovery(null);
-    setClaimPhase("preparing");
-    try {
-      lease = await acquireClaimSettlementLease(account);
-      assertCheckpointStorage();
-      if (controller.signal.aborted || !mounted.current) return;
-      const refreshed = await getClaims(reviewed.map((claim) => claim.id));
-      setClaims(refreshed);
-      if (
-        refreshed.some((claim, index) => {
-          const previous = reviewed[index];
-          return (
-            !previous ||
-            claim.settled ||
-            claim.recipient !== previous.recipient ||
-            claim.token !== previous.token ||
-            claim.amount !== previous.amount ||
-            claim.deployment.wasmHash !== previous.deployment.wasmHash
-          );
-        })
-      )
-        throw new Error("The claims changed. Review the refreshed claims before signing.");
-      const reconciliation: SubmissionReconciliation = {
-        expectedAccount: account,
-        getCurrentAccount: () => currentAccount.current,
-        isSuperseded: () =>
-          !mounted.current || scope !== generation.current || controller.signal.aborted,
-        onSigned: (hash) => {
-          saveSignedClaims(account, refreshed, hash);
-        },
-        onAccountSwitch: (hash) => {
-          saveSignedClaims(account, refreshed, hash);
-        },
-      };
-      const progress = (phase: TransactionPhase) => {
-        if (mounted.current && scope === generation.current) setClaimPhase(phase);
-      };
-      const sign = (xdr: string, opts: Parameters<typeof wallet.signTransaction>[1]) =>
-        wallet.signTransaction(xdr, { ...opts, operation: "claim" });
-      const first = refreshed[0];
-      if (!first) throw new Error("No current claim identity is available.");
-      const transaction =
-        refreshed.length === 1
-          ? await submitSettleClaim(
-              account,
-              first.id,
-              sign,
-              claimApproval ?? undefined,
-              reconciliation,
-              controller.signal,
-              first,
-              progress,
-            )
-          : await submitSettleClaims(
-              account,
-              refreshed,
-              sign,
-              claimApproval ?? undefined,
-              reconciliation,
-              controller.signal,
-              progress,
-            );
-      if (!active()) return;
-      setResult(
-        transaction.status === "confirmed" ? { ...transaction, status: "pending" } : transaction,
-      );
-      const saved = getClaimSettlementCheckpoint();
-      if (transaction.status === "confirmed" && saved)
-        await checkSettlement(saved, controller.signal);
-    } catch (cause) {
-      if (mounted.current && scope === generation.current) setError(errorMessage(cause));
-    } finally {
-      lease?.release();
-      if (mounted.current && scope === generation.current) {
-        setBusy(false);
-        setClaimPhase(null);
-      }
-    }
-  };
-  const settleOne = (claim: PendingClaim) => settleReviewed([claim]);
-  const settle = () => settleReviewed(claims);
-  return (
-    <section
-      id="claim-recovery"
-      className={`${styles.panel} ${styles.recovery}`}
-      aria-labelledby="claims-heading"
-    >
-      <details>
-        <summary>
-          <div>
-            <h2 id="claims-heading">Recover a Stellar claim</h2>
-            <span>For funds parked on the Stellar router</span>
-          </div>
-          <Plus size={18} aria-hidden="true" />
-        </summary>
-        <div className={styles.recoveryBody}>
-          <p>
-            Review parked claims from the indexer or enter claim numbers. Every recipient and amount
-            below is re-read from the deployed Stellar router before signing.
-          </p>
-          {claimStorageError && (
-            <p role="alert" className={styles.error}>
-              {claimStorageError}
-            </p>
-          )}
-          {checkpoint && (
-            <div className={styles.claimCheckpoint}>
-              <p role="status" className={styles.reviewNote}>
-                Settlement is unresolved. Check its outcome before requesting another signature.
-              </p>
-              <p className={styles.address}>Signed source hash: {checkpoint.txHash}</p>
-              {claimSettlementIdentities(checkpoint).map((claim) => (
-                <p className={styles.address} key={claim.claimId}>
-                  Claim {claim.claimId}: {claim.amount} base units of {claim.token}, recipient{" "}
-                  {claim.recipient}
-                </p>
-              ))}
-              <button
-                ref={statusAction}
-                type="button"
-                disabled={busy || !!claimStorageError}
-                onClick={() => void reconcileSettlement()}
-              >
-                {message(busy ? "settlementChecking" : "settlementCheck")}
-              </button>
-              <a
-                href={`https://stellar.expert/explorer/testnet/tx/${checkpoint.txHash}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Inspect the saved source transaction
-              </a>
-            </div>
-          )}
-          {recovery && (
-            <p role="status" aria-live="polite" className={styles.reviewNote}>
-              {recovery.message}
-            </p>
-          )}
-          {claimPhase && (
-            <p role="status" aria-live="polite" className={styles.reviewNote}>
-              {settlementPhaseMessage(claimPhase, translations)}
-            </p>
-          )}
-          <button type="button" disabled={busy} onClick={() => void loadOpenClaims()}>
-            {busy ? "Checking..." : "Load parked claims"}
-          </button>
-          <label htmlFor="claim-id">Claim number</label>
-          <input
-            id="claim-id"
-            inputMode="numeric"
-            placeholder="1, 2, 3"
-            value={id}
-            onChange={(event) => {
-              setId(event.target.value);
-              setClaims([]);
-              setBatchSupported(null);
-            }}
-            disabled={busy}
-          />
-          <button
-            type="button"
-            disabled={!/^\d+(?:[\s,]+\d+)*$/.test(id.trim()) || busy}
-            onClick={() => void lookup()}
-          >
-            {busy ? "Checking..." : "Review claims"}
-          </button>
-          {error && (
-            <p role="alert" className={styles.error}>
-              {error} Claim settlement remains unavailable until the verified router deployment
-              matches.
-            </p>
-          )}
-          {claims.length > 0 && (
-            <>
-              <p className={styles.reviewNote}>
-                Verified from the current on-chain claim. The settler pays the recorded recipient,
-                never the wallet that performs recovery.
-              </p>
-              <ul>
-                {claims.map((claim) => (
-                  <li key={claim.id.toString()}>
-                    <p className={styles.address}>
-                      Claim {claim.id.toString()} recipient:{" "}
-                      <CopyableAddress value={claim.recipient} label="claim recipient" />
-                    </p>
-                    <p>
-                      Amount:{" "}
-                      {claim.token === TESTNET.token
-                        ? `${formatUnits(claim.amount, 7)} USDC`
-                        : `${claim.amount} base units of ${claim.token}`}
-                    </p>
-                    <p>Status: {claim.settled ? "settled on chain" : "parked"}</p>
-                    <p>
-                      Recorded entitlement does not establish the currently withdrawable amount.
-                    </p>
-                    <p>
-                      Router token custody:{" "}
-                      {claim.custody.status === "verified" && claim.custody.routerBalance !== null
-                        ? `${claim.custody.routerBalance} base units`
-                        : "unknown"}
-                      .
-                    </p>
-                    <p>{claim.custody.reason}</p>
-                    <p>
-                      Source transfer:{" "}
-                      {claim.sourceTxHash ?? "unknown (not supplied by the contract)"}
-                    </p>
-                    <p>
-                      Source association:{" "}
-                      {claim.sourceTransferId ?? "unknown (not supplied by the contract)"}
-                    </p>
-                    <p className={styles.address}>
-                      Verified router:{" "}
-                      <CopyableAddress value={claim.deployment.router} label="verified router" />{" "}
-                      (revision {claim.deployment.commit}, deployed at ledger{" "}
-                      {claim.deployment.deployedLedger})
-                    </p>
-                    <p className={styles.address}>
-                      Router WASM:{" "}
-                      <CopyableAddress value={claim.deployment.wasmHash} label="router WASM hash" />
-                    </p>
-                    {(claims.length === 1 || batchSupported === false) &&
-                      !claim.settled &&
-                      claim.eligibility.status !== "unknown" &&
-                      claimApproval && (
-                        <>
-                          <ApprovalDetails approval={claimApproval} />
-                          <button
-                            type="button"
-                            disabled={
-                              !wallet.address ||
-                              busy ||
-                              result?.status === "pending" ||
-                              checkpoint !== null ||
-                              !!claimStorageError
-                            }
-                            onClick={() => void settleOne(claim)}
-                          >
-                            Sign claim settlement
-                          </button>
-                        </>
-                      )}
-                  </li>
-                ))}
-              </ul>
-              {claims.length > 1 && batchSupported === false && (
-                <p>
-                  Batch settlement is not supported by this router. Settle each claim separately.
-                </p>
-              )}
-              {claims.length > 1 && batchSupported === true && claimApproval && (
-                <>
-                  <ApprovalDetails approval={claimApproval} />
-                  <button
-                    type="button"
-                    disabled={
-                      !wallet.address ||
-                      busy ||
-                      result?.status === "pending" ||
-                      checkpoint !== null ||
-                      !!claimStorageError
-                    }
-                    onClick={() => void settle()}
-                  >
-                    Sign batch settlement
-                  </button>
-                </>
-              )}
-              {!wallet.address && claims.some((claim) => !claim.settled) && (
-                <p>Connect your Stellar wallet to pay the settlement network fee.</p>
-              )}
-            </>
-          )}
-          {result && (
-            <Link ref={resultAction} href={`/transfers/${result.txHash}`}>
-              {result.status === "confirmed"
-                ? "Settlement confirmed"
-                : result.status === "failed"
-                  ? "Settlement failed"
-                  : "Settlement pending"}
-              : view transaction
-            </Link>
-          )}
-        </div>
-      </details>
-    </section>
   );
 }

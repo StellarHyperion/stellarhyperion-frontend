@@ -14,7 +14,7 @@ import {
   type RuntimeCapabilities,
 } from "../lib/runtime-capabilities";
 import { RuntimeCapabilitiesProvider } from "../lib/runtime-capabilities-context";
-import { formatMessage, type TranslationCatalog } from "../lib/messages";
+import type { TranslationCatalog } from "../lib/messages";
 import styles from "./providers.module.css";
 
 const DEPLOYMENT_STORAGE_KEY = "hyperion.deployment.commit";
@@ -152,22 +152,10 @@ export function Providers({ children, translations }: ProvidersProps): ReactElem
     return (
       <main role="alert" aria-labelledby="configuration-title">
         <h1 id="configuration-title">Bridge unavailable</h1>
-        <p>The public deployment configuration cannot be safely admitted.</p>
-        <ul>
-          {admission.reasons.map((reason) => (
-            <li key={reason}>{reason}</li>
-          ))}
-        </ul>
+        <p>Quotes and signing are paused. Try again later.</p>
       </main>
     );
   }
-  const states = Object.values(capabilities.routes);
-  const checking = states.includes("checking");
-  const diagnostic = checking
-    ? "runtimeChecking"
-    : states.includes("missing")
-      ? "staticFeeUnavailable"
-      : "runtimeUnknown";
   const deploymentReady = deploymentCheck === "current";
   return (
     <RuntimeCapabilitiesProvider
@@ -182,7 +170,7 @@ export function Providers({ children, translations }: ProvidersProps): ReactElem
       <WalletProvider>
         <DeploymentRevisionNotice />
         {children}
-        {deploymentCheck !== "current" && (
+        {(deploymentCheck === "changed" || deploymentCheck === "unavailable") && (
           <section
             className={styles.deploymentNotice}
             role={deploymentCheck === "changed" ? "alert" : "status"}
@@ -190,15 +178,8 @@ export function Providers({ children, translations }: ProvidersProps): ReactElem
           >
             <p>
               {deploymentCheck === "changed"
-                ? "A newer testnet deployment is active. Unsigned quotes and reviews are no longer valid."
-                : deploymentCheck === "unavailable"
-                  ? "The active deployment could not be verified. Transfer quotes and signing are paused."
-                  : "Checking the active testnet deployment before enabling transfer quotes."}
-            </p>
-            <p>
-              Reload to use the active deployment. Saved transaction hashes are kept and must be
-              checked before another approval. Source confirmation and destination delivery remain
-              separate.
+                ? "The bridge has been updated. Reload before requesting a new quote."
+                : "The bridge configuration couldn’t be verified. Sending is paused."}
             </p>
             {deploymentCheck === "changed" ? (
               <button
@@ -210,7 +191,7 @@ export function Providers({ children, translations }: ProvidersProps): ReactElem
               >
                 Reload active deployment
               </button>
-            ) : deploymentCheck === "unavailable" ? (
+            ) : (
               <button
                 className={styles.retry}
                 type="button"
@@ -221,41 +202,7 @@ export function Providers({ children, translations }: ProvidersProps): ReactElem
               >
                 Retry deployment check
               </button>
-            ) : null}
-          </section>
-        )}
-        {states.some((state) => state !== "available") && (
-          <section className={styles.diagnostic} aria-label="Live fee availability">
-            <p role="status">{formatMessage(translations, diagnostic)}</p>
-            <ul>
-              <li>
-                {formatMessage(
-                  translations,
-                  capabilities.routes.relay === "available"
-                    ? "runtimeRouteAvailable"
-                    : "runtimeRouteUnavailable",
-                  { provider: "Axelar ITS" },
-                )}
-              </li>
-              <li>
-                {formatMessage(
-                  translations,
-                  capabilities.routes.cctp === "available"
-                    ? "runtimeRouteAvailable"
-                    : "runtimeRouteUnavailable",
-                  { provider: "Circle CCTP" },
-                )}
-              </li>
-            </ul>
-            <button
-              className={styles.retry}
-              type="button"
-              onClick={refresh}
-              disabled={checking}
-              aria-busy={checking}
-            >
-              {formatMessage(translations, "runtimeRetry")}
-            </button>
+            )}
           </section>
         )}
       </WalletProvider>

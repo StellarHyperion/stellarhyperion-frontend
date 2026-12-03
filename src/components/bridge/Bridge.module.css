@@ -8,6 +8,12 @@
   border-radius: 28px;
   background: color-mix(in srgb, var(--surface-raised) 96%, transparent);
 }
+
+.transferPanel {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
 .heading {
   display: flex;
   align-items: center;
@@ -78,6 +84,12 @@
   gap: 5px;
   font-size: 0.6875rem;
 }
+.fieldHeading > label,
+.receivePanel .fieldHeading > span:first-child {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
 .chainDot {
   width: 5px;
   height: 5px;
@@ -86,8 +98,7 @@
 }
 .amountRow {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   min-width: 0;
 }
@@ -111,14 +122,14 @@
   color: var(--text-secondary);
   opacity: 1;
 }
-.maxSpend {
+.amountShortcuts button {
   border: 1px solid var(--edge-color-strong);
   border-radius: 999px;
-  min-block-size: var(--tap-target);
-  min-inline-size: var(--tap-target);
-  padding: 4px 10px;
-  background: var(--surface-raised);
-  color: var(--text-secondary);
+  min-block-size: 32px;
+  min-inline-size: 36px;
+  padding: 3px 7px;
+  background: color-mix(in srgb, var(--bridge-action) 48%, var(--surface-raised));
+  color: var(--text-primary);
   font: inherit;
   font-size: 0.75rem;
   font-weight: 500;
@@ -128,11 +139,11 @@
     background var(--motion-state),
     color var(--motion-state);
 }
-.maxSpend:hover:not(:disabled) {
+.amountShortcuts button:hover:not(:disabled) {
   background: var(--surface-well);
   color: var(--text-primary);
 }
-.maxSpend:disabled {
+.amountShortcuts button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -174,70 +185,122 @@
 .tokenSelector > svg {
   color: var(--text-secondary);
 }
-.balance {
+.sourceToken {
+  display: grid;
+  justify-items: end;
+  max-inline-size: 54%;
+  gap: 4px;
+  min-inline-size: 0;
+}
+.tokenBalance {
   font-size: 0.6875rem;
   color: var(--text-secondary);
   line-height: 1.5;
-}
-.identityDetails {
-  display: grid;
-  gap: 8px;
-  padding-top: 4px;
-  color: var(--text-secondary);
-  font-size: 0.875rem;
-  line-height: 1.55;
-}
-.identityDetails summary {
-  min-block-size: 44px;
-  padding-block: 12px;
-  width: fit-content;
-  cursor: pointer;
-}
-.identityDetails > p {
-  margin: 0;
-}
-.identityDetails dl {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-}
-.identityDetails dl div {
-  display: grid;
-  gap: 3px;
-}
-.identityDetails dt {
-  font-family: var(--face-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-.identityDetails dd {
-  margin: 0;
-  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.identityDetails dd [class*="copyAddress"] {
+.sendPanel {
+  position: relative;
+  --shortcuts-offset: 14px;
+}
+.sourceNetwork {
+  min-block-size: 32px;
+}
+.sendPanel[data-quick-amounts="open"] .sourceNetwork {
+  visibility: hidden;
+}
+.balanceTrigger {
   display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 5px;
+  min-block-size: 26px;
+  text-align: end;
+  padding: 0 2px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
 }
-.identityDetails dd [role="alert"] {
-  color: var(--state-failed);
+.balanceTrigger:hover,
+.balanceTrigger[aria-expanded="true"] {
+  color: var(--text-primary);
 }
-.identityNotice {
-  display: block;
-  margin-block-start: var(--space-2);
+.balanceTrigger svg {
+  flex: none;
+}
+.amountShortcuts:not([hidden]) {
+  display: flex;
+  position: absolute;
+  inset-block-start: var(--shortcuts-offset);
+  inset-inline-end: var(--shortcuts-offset);
+  gap: 4px;
+}
+@media (pointer: coarse) {
+  .amountShortcuts button,
+  .balanceTrigger {
+    min-block-size: 36px;
+  }
 }
 .connector {
+  position: relative;
   display: grid;
   place-items: center;
   width: 34px;
   height: 34px;
   border: 4px solid var(--surface-raised);
-  border-radius: 12px;
+  border-radius: 50%;
   background: var(--surface-well);
   color: var(--leg-origin);
   justify-self: center;
   margin-block: -28px;
   z-index: 1;
 }
+.routeSignal {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .routeSignal {
+    display: block;
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 128px;
+    height: 30px;
+    translate: -50% -50%;
+    color: var(--bridge-action-hover);
+    background: radial-gradient(circle, currentColor 1.05px, transparent 1.5px) 0 0 / 6px 5px;
+    mask-image: linear-gradient(
+      90deg,
+      transparent 0 3%,
+      black 14% 31%,
+      transparent 35% 65%,
+      black 69% 86%,
+      transparent 97% 100%
+    );
+    pointer-events: none;
+    animation: routeScan 720ms steps(3, end) both;
+  }
+
+  @keyframes routeScan {
+    from {
+      opacity: 0;
+      transform: translate(-5px, -10px);
+    }
+    28% {
+      opacity: 0.95;
+      transform: translate(2px, -4px);
+    }
+    59% {
+      opacity: 0.8;
+      transform: translate(-2px, 4px);
+    }
+    to {
+      opacity: 0;
+      transform: translate(0, 10px);
+    }
+  }
+}
+
 .receivePanel {
   background: color-mix(in srgb, var(--leg-destination) 5%, var(--surface-panel));
 }
@@ -295,9 +358,14 @@
 .recipientField input::placeholder {
   color: var(--text-secondary);
 }
-.recipientField > span {
-  font-size: 0.625rem;
-  color: var(--text-secondary);
+.assetPanel[data-invalid="true"],
+.recipientField input[aria-invalid="true"] {
+  border-color: var(--state-failed);
+  background: color-mix(in srgb, var(--state-failed) 7%, var(--surface-panel));
+}
+.assetPanel[data-invalid="true"]:has(.amountRow input:focus-visible) {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 .primary {
   display: flex;
@@ -307,8 +375,8 @@
   width: 100%;
   border: 1px solid transparent;
   border-radius: 16px;
-  background: var(--leg-origin);
-  color: var(--ink);
+  background: linear-gradient(115deg, var(--bridge-action-hover), var(--bridge-action) 70%);
+  color: var(--sky-text);
   font-family: var(--face-display);
   font-size: 0.9375rem;
   font-weight: 600;
@@ -320,13 +388,28 @@
     transform var(--motion-state) var(--ease-enter);
 }
 .primary:hover:not(:disabled) {
-  background: var(--leg-origin-hot);
+  background: var(--bridge-action-hover);
 }
 .primary > svg:last-child {
   transition: transform var(--motion-state) var(--ease-enter);
 }
 .primary:hover:not(:disabled) > svg:last-child {
   transform: translate(2px, -2px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .primary:hover:not(:disabled),
+  .primary:focus-visible:not(:disabled) {
+    background-size: 155% 100%;
+    animation: actionGlow 520ms var(--ease-enter) both;
+  }
+  @keyframes actionGlow {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: 0 0;
+    }
+  }
 }
 .primary:active:not(:disabled) {
   transform: scale(0.985);
@@ -431,76 +514,14 @@
   max-width: 14rem;
   overflow-wrap: anywhere;
 }
-.quotePrompt {
-  font-size: 0.75rem;
-  color: var(--text-secondary);
-  line-height: 1.6;
-}
-.fetching {
+.quoteLoading {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 2px;
-  min-width: 0;
-}
-.fetching > div {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-.fetching strong {
-  font-size: 0.8125rem;
-  font-weight: 500;
-}
-.fetching > div > span {
-  font-size: 0.6875rem;
+  gap: 8px;
+  min-block-size: 2.6em;
   color: var(--text-secondary);
-  line-height: 1.5;
-}
-.fetchOrbit {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--surface-panel);
-  color: var(--leg-origin);
-  flex-shrink: 0;
-}
-.fetchOrbit svg,
-.spinner {
-  animation: spin 1.2s linear infinite;
-}
-.fetchDots {
-  display: flex;
-  gap: 3px;
-  margin-inline-start: auto;
-}
-.fetchDots i {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--leg-origin);
-  animation: breathe 1.2s ease-in-out infinite alternate;
-}
-.fetchDots i:nth-child(2) {
-  animation-delay: 0.2s;
-}
-.fetchDots i:nth-child(3) {
-  animation-delay: 0.4s;
-}
-.skeleton {
-  flex: 1;
-  height: 36px;
-  border-radius: 8px;
-  background: linear-gradient(
-    100deg,
-    var(--surface-well) 20%,
-    color-mix(in srgb, var(--graphic-muted) 30%, var(--surface-well)) 50%,
-    var(--surface-well) 80%
-  );
-  background-size: 200% 100%;
-  animation: sweep 1.5s ease-in-out infinite;
+  font-size: 0.875rem;
+  letter-spacing: normal;
 }
 .routeDetails {
   border: 1px solid var(--edge-color);
@@ -693,6 +714,13 @@
   flex-shrink: 0;
   color: var(--leg-origin);
 }
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: spin 0.9s linear infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+}
 .support {
   border-top: 1px solid var(--edge-color);
   padding-top: 14px;
@@ -717,8 +745,7 @@
   gap: 5px;
   width: fit-content;
 }
-.support summary svg,
-.recovery summary > svg {
+.support summary svg {
   transition: transform var(--motion-state) var(--ease-enter);
 }
 .support[open] summary svg {
@@ -731,37 +758,23 @@
   line-height: 1.7;
 }
 .recovery {
+  width: min(100%, 44rem);
+  margin-inline: auto;
   padding: 0;
   background: color-mix(in srgb, var(--surface-raised) 92%, transparent);
   border-color: var(--edge-color);
 }
-.recovery > details {
-  min-width: 0;
-}
-.recovery summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.recoveryHeading {
+  display: grid;
+  gap: 6px;
   padding: 20px;
-  list-style: none;
-  cursor: pointer;
 }
-.recovery h2 {
-  font-size: 0.8125rem;
-  font-weight: 500;
+.recoveryHeading h1 {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  letter-spacing: -0.035em;
 }
-.recovery summary div > span {
-  display: block;
+.recoveryHeading p {
   color: var(--text-secondary);
-  font-size: 0.6875rem;
-  margin-top: 4px;
-}
-.recovery summary > svg {
-  color: var(--text-secondary);
-}
-.recovery details[open] summary > svg {
-  transform: rotate(45deg);
 }
 .recoveryBody {
   display: grid;
@@ -841,42 +854,6 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
-.pending {
-  display: grid;
-  min-width: 0;
-  max-width: 100%;
-  gap: 12px;
-  padding: 20px;
-  border: 1px solid var(--leg-destination);
-  border-radius: 24px;
-  background: var(--surface-raised);
-  font-size: 0.8125rem;
-  line-height: 1.6;
-}
-.pending > * {
-  min-width: 0;
-}
-.pendingTitle {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  color: var(--leg-destination);
-}
-.pendingTitle h2 {
-  min-width: 0;
-  font-size: 0.9375rem;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-.pending > p {
-  color: var(--text-secondary);
-}
-.pending a {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: fit-content;
-}
 .transactionLink {
   font-family: var(--face-mono);
   font-size: 0.75rem;
@@ -886,13 +863,6 @@
   gap: 8px;
   font-size: 0.75rem;
   color: var(--text-secondary);
-}
-.transactionIdentityLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--face-mono);
-  font-size: 0.6875rem;
 }
 .transactionIdentityValue {
   display: flex;
@@ -964,13 +934,8 @@
   margin-block: 10px;
   color: var(--leg-origin);
 }
-.pending .secondary {
-  min-height: 44px;
-  width: 100%;
-}
 .routeDetails summary::-webkit-details-marker,
-.support summary::-webkit-details-marker,
-.recovery summary::-webkit-details-marker {
+.support summary::-webkit-details-marker {
   display: none;
 }
 @supports (interpolate-size: allow-keywords) {
@@ -994,21 +959,6 @@
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-@keyframes breathe {
-  from {
-    opacity: 0.3;
-    transform: translateY(1px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(-1px);
-  }
-}
-@keyframes sweep {
-  to {
-    background-position: -200% 0;
   }
 }
 @media (width<=40rem) {
@@ -1042,12 +992,14 @@
   }
 }
 @media (width<=26rem) {
-  .panel,
-  .pending {
+  .panel {
     padding: 14px;
   }
   .assetPanel {
     padding: 12px;
+  }
+  .sendPanel {
+    --shortcuts-offset: 12px;
   }
   .amountRow input,
   .receiveAmount {
@@ -1097,16 +1049,7 @@
   color: var(--text-secondary);
 }
 
-/*
- * 30rem and below covers a small phone and a 640 pixel window at 200 percent zoom. The amount
- * gets its own line so a long figure never sits on top of Max or the token selector, and the
- * identity rows stack instead of squeezing the copy control.
- */
 @media (width<=30rem) {
-  .amountRow input,
-  .receiveAmount {
-    flex: 1 1 100%;
-  }
   .receiveAmount {
     font-size: 1.75rem;
   }
@@ -1132,29 +1075,6 @@
   .reviewTotal strong {
     font-size: 1.5rem;
   }
-}
-
-.validationSummary {
-  margin-top: 16px;
-  padding: 12px 16px;
-  border: 1px solid var(--edge-color-strong);
-  border-radius: 12px;
-  color: var(--text-primary);
-}
-.validationSummary ul {
-  margin: 8px 0 0;
-  padding-left: 20px;
-}
-.validationSummary a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.validationSummary a:focus-visible {
-  outline: 2px solid var(--focus-color);
-  outline-offset: 3px;
 }
 
 .recoveryInspector {

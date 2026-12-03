@@ -1,2 +1,1 @@
-export { Header, ThemeSelector } from "./Header";
-export type { ThemeChoice } from "./Header";
+export { Header } from "./Header";

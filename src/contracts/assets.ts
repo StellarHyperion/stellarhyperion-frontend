@@ -761,7 +761,11 @@ export function compareConversionPaths(
   };
 }
 
-export async function quoteConversion(source: SourceAsset, amount: bigint): Promise<Conversion> {
+export async function quoteConversion(
+  source: SourceAsset,
+  amount: bigint,
+  signal?: AbortSignal,
+): Promise<Conversion> {
   const asset = stellarAsset(source);
   if (source.trustline === "frozen")
     throw new Error(`Trustline for ${source.code} is frozen by the issuer.`);
@@ -781,7 +785,7 @@ export async function quoteConversion(source: SourceAsset, amount: bigint): Prom
     if (!issuer) throw new Error("The source asset issuer is missing.");
     params.set("source_asset_issuer", issuer);
   }
-  const body = await horizon(`/paths/strict-send?${params}`);
+  const body = await horizon(`/paths/strict-send?${params}`, signal);
   const embedded = body._embedded as { records?: unknown } | undefined;
   if (!Array.isArray(embedded?.records)) throw new Error("Invalid Stellar path list.");
   const comparison = compareConversionPaths(source, amount, embedded.records);

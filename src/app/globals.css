@@ -4,6 +4,13 @@
  */
 
 :root {
+  --sky-base: #090710;
+  --sky-text: #f9f6ff;
+  --sky-muted: #d3c9e7;
+  --sky-line: #a891f5;
+  --sky-halo: #5532aa;
+  --bridge-action: #5835c2;
+  --bridge-action-hover: #704be1;
   /* ----------------------------------------------------------------------------
    * Roll 1: deep ink, copper signal, cold instrument counterweight
    *
@@ -312,17 +319,6 @@ html {
   scroll-behavior: smooth;
 }
 
-.themeChanging,
-.themeChanging *,
-.themeChanging *::before,
-.themeChanging *::after {
-  transition: none !important;
-}
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: 240ms;
-}
-
 body {
   margin: 0;
   min-width: 0;
@@ -341,9 +337,6 @@ body {
     );
   background-attachment: fixed;
   color: var(--text-primary);
-  transition:
-    background-color var(--motion-state),
-    color var(--motion-state);
   font-family: var(--face-display);
   font-size: var(--type-body-size);
   font-weight: var(--type-body-weight);

@@ -456,6 +456,34 @@ export async function commitCheckpoint(
   });
 }
 
+export async function dismissCheckpoint(expected: TransferCheckpoint): Promise<void> {
+  const locks = (navigator as { locks?: LockManager }).locks;
+  if (!locks) throw new Error("This browser cannot coordinate recovery tabs.");
+  await locks.request("hyperion.testnet.transfer-signing", { ifAvailable: true }, async (lock) => {
+    if (!lock) throw new Error("A transfer is still in progress. Wait for it to finish first.");
+    if (checkpointPersistenceFailed)
+      throw new Error("Restore browser recovery storage before dismissing this record.");
+    const raw = localStorage.getItem(key);
+    const current = parseCheckpoint(raw);
+    if (
+      !raw ||
+      !current ||
+      !checkpointRecoveryDeploymentMatches(current) ||
+      checkpointIdentity(current) !== checkpointIdentity(expected) ||
+      (current.revision ?? 0) !== (expected.revision ?? 0)
+    )
+      throw new Error("The saved record changed in another tab. Check the current record first.");
+    const archiveKey = `${key}.dismissed.${current.txHash}.${current.revision ?? 0}`;
+    const archived = localStorage.getItem(archiveKey);
+    if (archived !== null && archived !== raw)
+      throw new Error("This record conflicts with an earlier dismissal. Keep both records.");
+    localStorage.setItem(archiveKey, raw);
+    if (localStorage.getItem(archiveKey) !== raw)
+      throw new Error("The browser could not archive this record. It was not dismissed.");
+    await commitCheckpoint(null, expected);
+  });
+}
+
 export function saveCheckpoint(
   value: TransferCheckpoint | null,
   expected?: TransferCheckpoint,

@@ -1,11 +1,10 @@
-.diagnostic,
 .deploymentNotice {
   display: grid;
   gap: var(--space-3);
   inline-size: min(100% - 2 * var(--space-4), 42rem);
   margin: var(--space-5) auto;
   padding: var(--space-4);
-  border: 1px solid var(--edge-color-strong);
+  border: 1px solid var(--text-primary);
   border-radius: var(--radius-panel);
   background: var(--surface-raised);
   color: var(--text-primary);
@@ -13,17 +12,8 @@
   overflow-wrap: anywhere;
 }
 
-.deploymentNotice {
-  border-color: var(--text-primary);
-}
-
 .deploymentNotice p {
   margin: 0;
-}
-
-.diagnostic ul {
-  padding-inline-start: var(--space-4);
-  color: var(--text-secondary);
 }
 
 .retry {
