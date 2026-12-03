@@ -1,7 +1,7 @@
 "use client";
 import { CheckpointRecoveryInspector } from "./CheckpointRecoveryInspector";
 import { rememberLocalTransfer } from "../../lib/local-transfers";
-import { cctpPayoutBreakdown, FeeUnavailableError } from "../../lib/relay-budget";
+import { FeeUnavailableError } from "../../lib/relay-budget";
 
 import Link from "next/link";
 import {
@@ -36,8 +36,6 @@ import {
   createReviewedIntentSnapshot,
   getClaims,
   quoteTransfer,
-  TRANSACTION_TIMEOUT_SECONDS,
-  quoteFreshness,
   readLane,
   resolveCheckpointTransaction,
   resolveClaimSettlementCheckpoint,
@@ -260,8 +258,8 @@ function ApprovalDetails({
   issuer?: string;
 }) {
   return (
-    <div className={styles.assetNote}>
-      <strong>Wallet approval</strong>
+    <details className={styles.assetNote}>
+      <summary>Wallet approval details</summary>
       <div>Account: {approval.account}</div>
       <div>Network: {approval.network}</div>
       <div>
@@ -269,7 +267,7 @@ function ApprovalDetails({
         {approval.operation === "claim-settlement" ? "Claim settlement" : approval.operation}
       </div>
       {issuer && <div>Source issuer: {issuer}</div>}
-    </div>
+    </details>
   );
 }
 
@@ -290,33 +288,8 @@ function QuoteDetails({
   const networkFee = simulation?.networkFee;
   const breakdown = quoteBreakdown(quote);
 
-  const [now, setNow] = useState(Date.now);
-  useVisibilityPoll(
-    () => {
-      setNow(Date.now());
-    },
-    1000,
-    60_000,
-  );
-  const freshness = quoteFreshness(quote, now);
   return (
     <dl className={styles.summary}>
-      <div>
-        <dt>{message("requestedSourceLabel")}</dt>
-        <dd>{amountLabel(breakdown.requestedSourceAmount, 7, "USDC", translations)}</dd>
-      </div>
-      {quote.observedAt && quote.validUntil && (
-        <div>
-          <dt>Estimate validity</dt>
-          <dd>
-            {quote.provider ?? (quote.route === 0 ? "Circle CCTP" : "Axelar ITS")} observed at{" "}
-            {new Date(quote.observedAt).toLocaleTimeString()}; expires at{" "}
-            {new Date(quote.validUntil).toLocaleTimeString()}. Fees in{" "}
-            {quote.route === 0 ? "USDC" : "XLM"}. A five-second clock allowance shortens this review
-            window.
-          </dd>
-        </div>
-      )}
       <div>
         <dt>{message("sourceDebitLabel")}</dt>
         <dd>{amountLabel(breakdown.actualSourceDebit, 7, "USDC", translations)}</dd>
@@ -325,14 +298,12 @@ function QuoteDetails({
         <dt>{message("protocolFeeLabel")}</dt>
         <dd>{amountLabel(breakdown.protocolFee, 7, "USDC", translations)}</dd>
       </div>
-      <div>
-        <dt>{message("bridgeAmountLabel")}</dt>
-        <dd>{amountLabel(breakdown.representableBridgeAmount, 7, "USDC", translations)}</dd>
-      </div>
-      <div>
-        <dt>{message("dustLabel")}</dt>
-        <dd>{amountLabel(breakdown.retainedDust, 7, "USDC", translations)}</dd>
-      </div>
+      {breakdown.retainedDust > 0n && (
+        <div>
+          <dt>Stays in your wallet</dt>
+          <dd>{amountLabel(breakdown.retainedDust, 7, "USDC", translations)}</dd>
+        </div>
+      )}
       <div>
         <dt>{message(quote.route === 0 ? "circleEstimateLabel" : "axelarEstimateLabel")}</dt>
         <dd>
@@ -348,36 +319,6 @@ function QuoteDetails({
         <dt>{message(quote.route === 0 ? "circleBudgetLabel" : "axelarBudgetLabel")}</dt>
         <dd>{amountLabel(quote.relayGas, 7, quote.route === 0 ? "USDC" : "XLM", translations)}</dd>
       </div>
-      <div>
-        <dt>{message("headroomLabel")}</dt>
-        <dd>
-          {amountLabel(
-            quote.relayGas - (quote.estimatedRelayGas ?? quote.relayGas),
-            7,
-            quote.route === 0 ? "USDC" : "XLM",
-            translations,
-          )}
-        </dd>
-      </div>
-      {quote.route === 0 && (
-        <>
-          <div>
-            <dt>{message("forwardingLabel")}</dt>
-            <dd>
-              {amountLabel(
-                cctpPayoutBreakdown(quote.representableAmount, quote.relayGas).destinationBudget,
-                6,
-                "USDC",
-                translations,
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>{message("destinationMinimumLabel")}</dt>
-            <dd>{amountLabel(quote.destinationAmount, 6, "USDC", translations)}</dd>
-          </div>
-        </>
-      )}
       {resourceFee !== undefined && (
         <div>
           <dt>{message("resourceFeeLabel")}</dt>
@@ -416,30 +357,6 @@ function QuoteDetails({
       <div>
         <dt>Refund disclosure</dt>
         <dd>{quote.route === 0 ? "Provider-dependent" : "Provider-dependent; not guaranteed"}</dd>
-      </div>
-      <div>
-        <dt>Provider observation</dt>
-        <dd>
-          {freshness === "current" ? "Current" : freshness === "stale" ? "Stale" : "Unknown"} ·{" "}
-          {quote.observedAt ? new Date(quote.observedAt).toLocaleString() : "Not observed"}
-        </dd>
-      </div>
-      <div>
-        <dt>Contract observation</dt>
-        <dd>
-          {quote.observations?.contractAt
-            ? new Date(quote.observations.contractAt).toLocaleString()
-            : "Not observed"}{" "}
-          · ledger {quote.ledger}
-        </dd>
-      </div>
-      <div>
-        <dt>Quote scope</dt>
-        <dd>
-          {quote.destination} · {quote.route === 0 ? "Circle CCTP" : "Axelar ITS"} · {quote.adapter}{" "}
-          · ledger {quote.ledger}
-          <span> · Stellar Testnet</span>
-        </dd>
       </div>
     </dl>
   );
@@ -2294,20 +2211,10 @@ export function Bridge() {
           />
         </div>
         {fetching ? (
-          <div className={styles.fetching} role="status">
-            <span className={styles.fetchOrbit} data-motion="decorative" aria-hidden="true">
-              <LoaderCircle size={22} />
-            </span>
-            <div>
-              <strong>Finding your route</strong>
-              <span>{message("routeLoading")}</span>
-            </div>
-            <span className={styles.fetchDots} data-motion="decorative" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </span>
-          </div>
+          <p className={styles.progress} role="status">
+            <LoaderCircle className={styles.spinner} size={16} aria-hidden="true" />
+            Getting a quote…
+          </p>
         ) : quote ? (
           <details className={styles.routeDetails}>
             <summary>
@@ -2340,13 +2247,6 @@ export function Bridge() {
               }}
             />
             {quote.conversion && <ConversionDetails conversion={quote.conversion} />}
-            <p className={styles.assetNote}>
-              Quoted at Stellar ledger {quote.bridge.ledger}. Fees are checked again before signing.
-            </p>
-            <p className={styles.assetNote}>
-              Estimates and approved budgets are separate. Axelar gas is approved in XLM, Circle
-              forwarding is approved in USDC, and any refund depends on provider behavior.
-            </p>
           </details>
         ) : (
           !locked && (
@@ -2640,8 +2540,6 @@ export function Bridge() {
             Add the USDC trustline before using Circle&apos;s faucet. Conversion from another token
             can create the trustline with your signature.
           </p>
-          <p className={styles.address}>USDC issuer: {TESTNET.usdcIssuer}</p>
-          <p className={styles.address}>Router: {TESTNET.router}</p>
         </details>
       </section>
       {picker === "source" && (
@@ -2810,23 +2708,6 @@ export function Bridge() {
               Two signatures: convert to USDC, then review the bridge simulation and its fees. Price
               tolerance is 0.5%. If the bridge cannot proceed, your converted USDC remains in your
               wallet.
-            </p>
-          )}
-          <p className={styles.reviewNote}>
-            Recovery saves source hashes in this browser. Private sessions and browser cleanup can
-            remove them; keep a copy of the signed source hash before leaving.
-          </p>
-          <p className={styles.reviewNote}>
-            Source confirmation starts the transfer. Destination delivery is verified separately.
-          </p>
-          <p className={styles.reviewNote}>
-            The signed transaction expires after {TRANSACTION_TIMEOUT_SECONDS} seconds. Expired
-            signatures are never broadcast; review again to create a fresh envelope.
-          </p>
-          {reviewed.simulation && (
-            <p className={styles.address}>
-              Operation: bridge_out_with_gas ({formatUnits(reviewed.simulation.totalFee, 7)} XLM
-              total envelope fee)
             </p>
           )}
           {simulationError && (

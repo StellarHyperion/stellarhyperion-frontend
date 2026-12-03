@@ -436,58 +436,8 @@
   color: var(--text-secondary);
   line-height: 1.6;
 }
-.fetching {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 2px;
-  min-width: 0;
-}
-.fetching > div {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-.fetching strong {
-  font-size: 0.8125rem;
-  font-weight: 500;
-}
-.fetching > div > span {
-  font-size: 0.6875rem;
-  color: var(--text-secondary);
-  line-height: 1.5;
-}
-.fetchOrbit {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--surface-panel);
-  color: var(--leg-origin);
-  flex-shrink: 0;
-}
-.fetchOrbit svg,
 .spinner {
   animation: spin 1.2s linear infinite;
-}
-.fetchDots {
-  display: flex;
-  gap: 3px;
-  margin-inline-start: auto;
-}
-.fetchDots i {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--leg-origin);
-  animation: breathe 1.2s ease-in-out infinite alternate;
-}
-.fetchDots i:nth-child(2) {
-  animation-delay: 0.2s;
-}
-.fetchDots i:nth-child(3) {
-  animation-delay: 0.4s;
 }
 .skeleton {
   flex: 1;
@@ -994,16 +944,6 @@
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-@keyframes breathe {
-  from {
-    opacity: 0.3;
-    transform: translateY(1px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(-1px);
   }
 }
 @keyframes sweep {

@@ -4,13 +4,10 @@ import { parseLocalTransfers, useLocalTransfers } from "../../lib/local-transfer
 import { startTransition, useEffect, useRef, useState } from "react";
 import { Column } from "../../components/chrome";
 import {
-  fetchIndexerMetrics,
   reconcileTransfers,
   type ReconciliationResult,
   fetchTransfers,
-  cursorFreshness,
   filterTransfers,
-  type IndexerMetrics,
   type TransfersResponse,
 } from "../../api";
 import { TransferList } from "../../components/transfers";
@@ -24,57 +21,6 @@ import {
   validateTransferFilters,
   filterSupportError,
 } from "../../lib/transfer-filters";
-
-function ActivityCoverage({
-  response,
-  metrics,
-  metricsError,
-}: {
-  response: TransfersResponse | null;
-  metrics: IndexerMetrics | null;
-  metricsError: string | null;
-}) {
-  const cursor = metrics?.cursors.find((value) => value.chain === "stellar-testnet") ?? null;
-  const freshness = cursorFreshness(cursor);
-  const coverage = response?.coverage;
-
-  return (
-    <section
-      className={styles.indexerStatus}
-      aria-label="Indexer freshness and historical coverage"
-    >
-      <h2>Indexer coverage</h2>
-      {metricsError ? (
-        <p role="status">
-          Indexer freshness is unavailable. The transfer result below is unchanged.
-        </p>
-      ) : cursor ? (
-        <p role="status">
-          Cursor {freshness}: Stellar Testnet ledger {cursor.block}, updated{" "}
-          {new Date(cursor.updatedAt).toLocaleString()}.
-        </p>
-      ) : (
-        <p role="status">
-          Indexer freshness is unavailable: no Stellar Testnet cursor was reported.
-        </p>
-      )}
-      {coverage?.complete === true ? (
-        <p>
-          Historical coverage is complete through{" "}
-          {coverage.newestObservedAt ?? "the latest indexed record"}.
-        </p>
-      ) : coverage ? (
-        <p>
-          Historical coverage is incomplete
-          {coverage.oldestObservedAt ? ` from ${coverage.oldestObservedAt}` : ""}.
-          {coverage.reason ? ` ${coverage.reason}` : " Older records may be missing."}
-        </p>
-      ) : (
-        <p>Historical coverage metadata is unavailable from this indexer contract.</p>
-      )}
-    </section>
-  );
-}
 
 export default function TransfersPage() {
   const { address } = useStellarWallet();
@@ -101,8 +47,6 @@ function TransfersPageContent({ address }: { address?: string | null }) {
     scope: string;
     response: TransfersResponse | null;
     reconciled: ReconciliationResult[];
-    metrics: IndexerMetrics | null;
-    metricsError: string | null;
     error: string | null;
   } | null>(null);
   const current = snapshot?.scope === scope ? snapshot : null;
@@ -114,8 +58,6 @@ function TransfersPageContent({ address }: { address?: string | null }) {
   const transfers = filterError
     ? []
     : filterTransfers(response?.transfers ?? [], validated.filters);
-  const metrics = current?.metrics ?? null;
-  const metricsError = current?.metricsError ?? null;
   const error = current?.error ?? null;
   const requestGuard = useRef(new ActivityRequestGuard());
   useEffect(() => {
@@ -152,7 +94,7 @@ function TransfersPageContent({ address }: { address?: string | null }) {
       const token = guard.begin();
       setLoading(true);
       try {
-        const [historyResult, metricsResult, localResult] = await Promise.allSettled([
+        const [historyResult, localResult] = await Promise.allSettled([
           fetchTransfers(
             {
               ...(address ? { sender: address } : {}),
@@ -162,7 +104,6 @@ function TransfersPageContent({ address }: { address?: string | null }) {
             },
             signal,
           ),
-          fetchIndexerMetrics(signal),
           address ? reconcileTransfers(address, localReferences, signal) : Promise.resolve([]),
         ]);
         if (signal.aborted || !guard.isCurrent(token)) return;
@@ -179,9 +120,6 @@ function TransfersPageContent({ address }: { address?: string | null }) {
               : null,
           reconciled: localResult.status === "fulfilled" ? localResult.value : [],
           error: historyResult.status === "rejected" ? errorMessage(historyResult.reason) : null,
-          metrics: metricsResult.status === "fulfilled" ? metricsResult.value : null,
-          metricsError:
-            metricsResult.status === "rejected" ? errorMessage(metricsResult.reason) : null,
         });
       } finally {
         if (!signal.aborted && guard.isCurrent(token)) setLoading(false);
@@ -225,11 +163,7 @@ function TransfersPageContent({ address }: { address?: string | null }) {
       <p className="lede">
         {address
           ? "Transfers sent by your connected Stellar account."
-          : "Recent transfers observed by the indexer. Connect a Stellar wallet to see your transfers."}
-      </p>
-      <p className={styles.claimNote}>
-        Claim numbers appear when a destination router holds funds for recovery. Delivered transfers
-        need no claim recovery. Open transfer details to check a claim and its status.
+          : "Recent transfers. Connect your wallet to see your own."}
       </p>
       {localReferences.length > 0 && (
         <section className={styles.indexerStatus} aria-label="Recent local source references">
@@ -266,8 +200,8 @@ function TransfersPageContent({ address }: { address?: string | null }) {
           })}
         </section>
       )}
-      {(response !== null || metricsError !== null) && (
-        <ActivityCoverage response={response} metrics={metrics} metricsError={metricsError} />
+      {response && response.coverage?.complete !== true && (
+        <p className={styles.claimNote}>Older transfers may be missing from this history.</p>
       )}
       <input
         className={styles.searchInput}
@@ -281,42 +215,42 @@ function TransfersPageContent({ address }: { address?: string | null }) {
           setCursorHistory([]);
         }}
       />
-      <div className={styles.identityFilters} role="group" aria-label="Transfer identity filters">
-        <label>
-          Asset identity
-          <input
-            className={styles.searchInput}
-            aria-label="Filter by exact asset identity"
-            placeholder="Issuer or token address"
-            value={asset}
-            onChange={(event) => {
-              updateFilter("asset", event.target.value);
-            }}
-          />
-        </label>
-        <label>
-          Deployment revision
-          <input
-            className={styles.searchInput}
-            aria-label="Filter by deployment revision"
-            placeholder="Router or revision"
-            value={deployment}
-            onChange={(event) => {
-              updateFilter("deployment", event.target.value);
-            }}
-          />
-        </label>
-      </div>
-      <p className={styles.claimNote}>
-        Identity filters apply to the loaded page. Filtering the full history by token or revision
-        is unavailable from this indexer. Continue through the pages to inspect more records.
-      </p>
-      {(asset || deployment || filterError) && (
-        <button type="button" className={styles.readAction} onClick={clearFilters}>
-          Clear identity filters
-        </button>
-      )}
-      {filterError && <p role="alert">{filterError}</p>}
+      <details open={asset || deployment || filterError ? true : undefined}>
+        <summary>Advanced filters</summary>
+        <div className={styles.identityFilters} role="group" aria-label="Transfer identity filters">
+          <label>
+            Asset identity
+            <input
+              className={styles.searchInput}
+              aria-label="Filter by exact asset identity"
+              placeholder="Issuer or token address"
+              value={asset}
+              onChange={(event) => {
+                updateFilter("asset", event.target.value);
+              }}
+            />
+          </label>
+          <label>
+            Deployment revision
+            <input
+              className={styles.searchInput}
+              aria-label="Filter by deployment revision"
+              placeholder="Router or revision"
+              value={deployment}
+              onChange={(event) => {
+                updateFilter("deployment", event.target.value);
+              }}
+            />
+          </label>
+        </div>
+        <p className={styles.claimNote}>These filters apply to the current page only.</p>
+        {(asset || deployment || filterError) && (
+          <button type="button" className={styles.readAction} onClick={clearFilters}>
+            Clear identity filters
+          </button>
+        )}
+        {filterError && <p role="alert">{filterError}</p>}
+      </details>
       {error && (
         <>
           <p role="alert">{error}</p>
