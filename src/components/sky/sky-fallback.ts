@@ -3,7 +3,11 @@ const tearOutline =
   "M-.94-.12-.83-.3-.88-.43-.63-.49-.59-.71-.36-.66-.18-.88-.02-.74.13-.84.24-.71.48-.76.51-.56.77-.51.71-.33.9-.21.83.02 1 .14.76.3.79.48.58.54.48.72.23.69.11.86-.05.77-.28.9-.39.73-.6.72-.65.56-.81.55-.77.36-.97.28-.88.14Z";
 const trailLimit = 12;
 
-export function mountSkyFallback(stage: HTMLElement, overlay: SVGSVGElement) {
+export function mountSkyFallback(
+  stage: HTMLElement,
+  overlay: SVGSVGElement,
+  initial?: PointerEvent,
+) {
   const preference = matchMedia("(prefers-reduced-motion: reduce)");
   const controller = new AbortController();
   const { signal } = controller;
@@ -67,6 +71,7 @@ export function mountSkyFallback(stage: HTMLElement, overlay: SVGSVGElement) {
   }
 
   resize();
+  if (initial) stamp(initial);
   const observer = new ResizeObserver(resize);
   observer.observe(stage);
   const visibility = new IntersectionObserver(([entry]) => {

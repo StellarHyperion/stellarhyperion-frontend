@@ -85,7 +85,7 @@ void main() {
     vec4 tear = tears[index];
     if (tear.w > 0.0) field = unionField(field, tear.w - length(point - tear.xy));
   }
-  if (pointer.z > .0) field = unionField(field, .075 - length(point - pointer.xy));
+  if (pointer.z > .0) field = unionField(field, .095 - length(point - pointer.xy));
   float edge = .045 * noise(point * 13.0) + .021 * noise(point * 42.0) + .006 * noise(point * 120.0);
   field += edge;
   float grain = hash(gl_FragCoord.xy + floor(time * 12.0)) - .5;
@@ -98,8 +98,9 @@ void main() {
   float starSeed = hash(floor(star));
   float stars = step(.961, starSeed) * (1.0 - smoothstep(.045, .205, length(fract(star) - .5)));
   float orbit = point.y - (.392 - point.x * point.x * .29);
-  float plasma = .57 + .43 * noise(vec2(point.x * 10.0 - time * .24, time * .24));
-  float rim = exp(-abs(orbit) * 60.0) * plasma + exp(-abs(orbit) * 9.0) * .38;
+  float plasma = .59 + .41 * noise(vec2(point.x * 10.0 - time * .52, time * .55));
+  float streak = pow(.5 + .5 * sin(point.x * 10.0 - time * 1.4), 16.0);
+  float rim = exp(-abs(orbit) * 60.0) * (plasma + streak * .42) + exp(-abs(orbit) * 9.0) * .38;
   paper += (stars * .43 + rim * .45) * vec3(.59, .34, 1.0);
   paper += halftone(uv) * vec3(.43, .29, .66);
   float lip = smoothstep(-.064, -.009, field) * .22;

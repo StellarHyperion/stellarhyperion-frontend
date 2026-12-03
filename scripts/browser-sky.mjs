@@ -19,6 +19,7 @@ try {
     await page.addInitScript((block) => {
       window.hyperionSkyDraws = 0;
       window.hyperionSkyPointer = false;
+      window.hyperionSkyPoint = [];
       const draw = WebGLRenderingContext.prototype.drawArrays;
       WebGLRenderingContext.prototype.drawArrays = function (...args) {
         window.hyperionSkyDraws++;
@@ -27,6 +28,7 @@ try {
       const uniform = WebGLRenderingContext.prototype.uniform3f;
       WebGLRenderingContext.prototype.uniform3f = function (...args) {
         window.hyperionSkyPointer = args[3] === 1;
+        if (args[3] === 1) window.hyperionSkyPoint = args.slice(1, 3);
         return uniform.apply(this, args);
       };
       if (block) {
@@ -37,17 +39,11 @@ try {
       }
     }, blockWebGl);
     await page.goto(origin, { waitUntil: "domcontentloaded" });
-    await page.locator("canvas[data-ready], svg[data-sky-fallback]").waitFor();
+    await page.locator("canvas[data-ready], svg[data-sky-fallback]").first().waitFor();
     const fallback = (await page.locator("svg[data-sky-fallback]").count()) > 0;
     if (blockWebGl) assert(fallback);
     const amount = page.locator("#send-amount");
     await amount.evaluate((input) => input.focus({ preventScroll: true }));
-    if (!fallback) {
-      await page.waitForTimeout(160);
-      const paused = await page.evaluate(() => window.hyperionSkyDraws);
-      await page.waitForTimeout(180);
-      assert.equal(await page.evaluate(() => window.hyperionSkyDraws), paused);
-    }
     const bounds = await page.locator('section[aria-labelledby="bridge-title"]').boundingBox();
     assert(bounds);
     const pointer = { x: bounds.x + bounds.width * 0.18, y: bounds.y + bounds.height * 0.24 };
@@ -56,13 +52,27 @@ try {
       const rip = page.locator('svg[data-sky-fallback] [data-layer="edge"]').first();
       await rip.waitFor();
       assert((await rip.evaluate((path) => path.getTotalLength())) > 0);
+      await page.mouse.move(pointer.x + 64, pointer.y + 48, { steps: 8 });
+      assert((await page.locator('svg[data-sky-fallback] [data-layer="edge"]').count()) > 1);
       await rip.waitFor({ state: "detached", timeout: 5000 });
     } else {
       await page.waitForFunction(() => window.hyperionSkyPointer);
+      for (const offset of [48, 96, 144]) {
+        const previous = await page.evaluate(() => window.hyperionSkyPoint);
+        await page.mouse.move(pointer.x + offset, pointer.y + offset / 2, { steps: 5 });
+        await page.waitForFunction(([first, second]) => {
+          const [x, y] = window.hyperionSkyPoint;
+          return (
+            window.hyperionSkyPointer && Math.abs(x - first) > 0.04 && Math.abs(y - second) > 0.02
+          );
+        }, previous);
+      }
     }
     assert(await amount.evaluate((input) => input === document.activeElement));
     assert.deepEqual(errors, []);
-    console.log(`${fallback ? "SVG fallback" : "WebGL"}: hover works without blurring the form.`);
+    console.log(
+      `${fallback ? "SVG fallback" : "WebGL"}: moving the pointer keeps tearing the sky while the form retains focus.`,
+    );
     await page.close();
   }
 } finally {

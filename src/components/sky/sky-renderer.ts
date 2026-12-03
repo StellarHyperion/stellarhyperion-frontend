@@ -21,13 +21,13 @@ export async function mountSky(
   canvas: HTMLCanvasElement,
   signal: AbortSignal,
   onUnavailable: () => void,
+  onReady: () => void,
+  recentPointer: () => PointerEvent | undefined,
 ) {
   const stage = canvas.parentElement?.parentElement;
-  const workArea = stage?.parentElement;
   const aborted = () => signal.aborted;
-  if (!stage || !workArea || aborted()) return;
+  if (!stage || aborted()) return;
   const viewport: HTMLElement = stage;
-  const workspace: HTMLElement = workArea;
   const gl = canvas.getContext("webgl", {
     alpha: false,
     antialias: false,
@@ -108,13 +108,11 @@ export async function mountSky(
   const tearBuffer = new Float32Array(tearLimit * 4);
   let lastTear: { x: number; y: number } | undefined;
   let visible = false;
-  let focused = false;
   let stopped = false;
   let raf = 0;
   let lastFrame = 0;
   let activeTime = 0;
   let resized = true;
-  let size = { width: 0, height: 0 };
 
   const render = (now: number) => {
     if (resized) {
@@ -125,7 +123,6 @@ export async function mountSky(
       canvas.height = Math.max(1, Math.round(height * density));
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(resolution, canvas.width, canvas.height);
-      size = { width, height };
       resized = false;
     }
     if (lastFrame && !preference.matches) activeTime += Math.min(now - lastFrame, 52);
@@ -146,7 +143,10 @@ export async function mountSky(
     gl.uniform1f(opening, preference.matches ? 1 : aperture);
     gl.uniform1f(motion, Number(!preference.matches));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    canvas.dataset.ready ??= "true";
+    if (!canvas.dataset.ready) {
+      canvas.dataset.ready = "true";
+      onReady();
+    }
   };
 
   function tick(now: number) {
@@ -158,7 +158,7 @@ export async function mountSky(
   }
 
   function canRender() {
-    return visible && !document.hidden && !stopped && (!focused || pointer.inside || resized);
+    return visible && !document.hidden && !stopped;
   }
 
   function schedule() {
@@ -173,14 +173,11 @@ export async function mountSky(
     schedule();
   }
 
-  const observer = new IntersectionObserver(
-    ([entry]) => {
-      visible = (entry?.intersectionRatio ?? 0) >= 0.2;
-      if (!visible) leave();
-      reevaluate();
-    },
-    { threshold: 0.2 },
-  );
+  const observer = new IntersectionObserver(([entry]) => {
+    visible = Boolean(entry?.isIntersecting);
+    if (!visible) leave();
+    reevaluate();
+  });
   const resize = new ResizeObserver(() => {
     resized = true;
     schedule();
@@ -190,13 +187,13 @@ export async function mountSky(
     if (
       stopped ||
       preference.matches ||
-      !size.height ||
       (event.pointerType === "touch" && !event.buttons && event.type === "pointermove")
     )
       return;
     const bounds = viewport.getBoundingClientRect();
-    pointer.x = (event.clientX - bounds.left - size.width / 2) / size.height;
-    pointer.y = (size.height / 2 - event.clientY + bounds.top) / size.height;
+    if (!bounds.height) return;
+    pointer.x = (event.clientX - bounds.left - bounds.width / 2) / bounds.height;
+    pointer.y = (bounds.height / 2 - event.clientY + bounds.top) / bounds.height;
     pointer.inside = true;
     schedule();
     const click = event.type === "pointerdown";
@@ -228,16 +225,6 @@ export async function mountSky(
     onUnavailable();
   }
 
-  function checkFocus(event?: FocusEvent) {
-    const next = event?.type === "focusout" ? event.relatedTarget : document.activeElement;
-    const active =
-      next instanceof HTMLElement && workspace.contains(next) && !viewport.contains(next);
-    if (focused === active) return;
-    focused = active;
-    if (focused) leave();
-    reevaluate();
-  }
-
   observer.observe(canvas);
   resize.observe(stage);
   stage.addEventListener("pointerenter", track, { passive: true, signal });
@@ -253,11 +240,10 @@ export async function mountSky(
     { signal },
   );
   canvas.addEventListener("webglcontextlost", contextLost, { signal });
-  document.addEventListener("focusin", checkFocus, { signal });
-  document.addEventListener("focusout", checkFocus, { signal });
   document.addEventListener("visibilitychange", reevaluate, { signal });
   preference.addEventListener("change", reevaluate, { signal });
-  checkFocus();
+  const initial = recentPointer();
+  if (initial) track(initial);
   return () => {
     fallback();
     observer.disconnect();
