@@ -21,6 +21,10 @@ const account = Keypair.random();
 const requestedAmount = 10_000_000n;
 const browser = await chromium.launch({ executablePath: process.env.HYPERION_BROWSER_EXECUTABLE });
 const checkpointKey = "hyperion.testnet.pending-transfer";
+const stellarFixtureOrigins = new Set([
+  "https://soroban-testnet.stellar.org",
+  "https://horizon-testnet.stellar.org",
+]);
 
 for (const width of [1280, 390]) {
   const context = await browser.newContext({ viewport: { width, height: 844 } });
@@ -67,7 +71,7 @@ for (const width of [1280, 390]) {
     let outcome = "unknown";
     let deliveryResponse = "missing";
     await page.route(
-      (url) => url.hostname.includes("stellar.org") || url.hostname.includes("stellarchain.io"),
+      (url) => stellarFixtureOrigins.has(url.origin),
       async (route) => {
         if (route.request().method() === "POST") {
           const request = route.request().postDataJSON();
