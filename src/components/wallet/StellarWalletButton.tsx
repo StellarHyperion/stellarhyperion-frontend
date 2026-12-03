@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { useStellarWallet } from "../../wallets/stellar";
 import { Dialog } from "../common/Dialog";
@@ -80,6 +81,15 @@ export function StellarWalletButton() {
               </button>
             </div>
           )}
+          <div className={styles.networkSelect}>
+            <select aria-label="Stellar network" defaultValue="testnet">
+              <option value="testnet">Stellar Testnet</option>
+              <option value="mainnet" disabled>
+                Stellar Mainnet (coming soon)
+              </option>
+            </select>
+            <ChevronDown size={14} aria-hidden="true" />
+          </div>
           {wallet.networkMismatch ? (
             <p role="alert">{wallet.networkMismatch}</p>
           ) : (

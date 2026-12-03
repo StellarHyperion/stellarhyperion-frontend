@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { headers } from "next/headers";
 import { archivo, plexMono } from "./fonts";
 import { PAGE_INK } from "./tokens";
 import { STELLAR_DEPLOYMENT } from "../config/testnet";
@@ -31,28 +30,22 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  colorScheme: "dark light",
+  colorScheme: "dark",
   themeColor: PAGE_INK,
 };
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const nonce = (await headers()).get("x-nonce") ?? undefined;
+export const dynamic = "force-dynamic";
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
       lang="en"
+      data-theme="dark"
       data-scroll-behavior="smooth"
-      suppressHydrationWarning
       className={`${archivo.variable} ${plexMono.variable}`}
     >
       <head>
         <meta name="hyperion-deployment-commit" content={STELLAR_DEPLOYMENT.commit} />
-        <script
-          nonce={nonce}
-          dangerouslySetInnerHTML={{
-            __html:
-              '(function(){try{var t=localStorage.getItem("hyperion.theme");if(t==="light"||t==="dark"){document.documentElement.setAttribute("data-theme",t);}}catch(e){}})();',
-          }}
-        />
       </head>
       <body>
         <Providers>

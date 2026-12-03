@@ -164,12 +164,9 @@ try {
   await page.getByRole("heading", { name: "Bridge assets" }).waitFor();
   assert.equal(await page.getByLabel("Amount to send").count(), 1);
   assert.equal(await page.getByLabel("Recipient on Ethereum Sepolia").count(), 1);
-  const themeToggle = page.getByRole("button", { name: "Toggle dark theme" });
-  if ((await themeToggle.getAttribute("aria-pressed")) !== "true") await themeToggle.click();
   await page.reload({ waitUntil: "networkidle" });
-  assert.equal(await themeToggle.getAttribute("aria-pressed"), "true");
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
-  assert.equal(await page.getByRole("button", { name: "Toggle dark theme" }).count(), 1);
+  assert.equal(await page.getByRole("button", { name: "Toggle dark theme" }).count(), 0);
   assert.equal(await page.getByRole("dialog", { name: "Connect a Stellar wallet" }).count(), 0);
   assert.equal(await page.getByText("Remembered wallet: Albedo").count(), 0);
   await page.evaluate(() => localStorage.removeItem("hyperion.stellar.walletId"));

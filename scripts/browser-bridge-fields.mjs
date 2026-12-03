@@ -23,10 +23,11 @@ async function checkInvalidColor(locator) {
 
 try {
   for (const width of [1280, 390]) {
-    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: "light" });
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.addInitScript((address) => {
+      localStorage.setItem("hyperion.theme", "light");
       window.freighter = true;
       window.addEventListener("message", ({ data }) => {
         if (data?.source !== "FREIGHTER_EXTERNAL_MSG_REQUEST") return;
@@ -59,14 +60,30 @@ try {
         },
       }),
     );
-    await page.goto(origin, { waitUntil: "domcontentloaded" });
+    const response = await page.goto(origin, { waitUntil: "domcontentloaded" });
+    assert.match(await response.text(), /<html\b[^>]*\bdata-theme="dark"/);
     await page
       .locator("canvas[data-ready], svg[data-sky-fallback]")
       .first()
       .waitFor({ timeout: 90_000 });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
+    await expect(page.getByRole("button", { name: "Toggle dark theme" })).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "Stellar network" })).toHaveCount(0);
     await page.getByRole("button", { name: "Connect wallet", exact: true }).click();
     const wallet = page.getByRole("dialog", { name: "Connect a Stellar wallet" });
     await wallet.getByRole("button", { name: "Freighter", exact: true }).click();
+    const avatar = page.getByRole("button", { name: "Open wallet portfolio" });
+    await avatar.click();
+    const portfolio = page.getByRole("dialog", { name: "Wallet portfolio" });
+    const network = portfolio.getByRole("combobox", { name: "Stellar network" });
+    await expect(network).toHaveValue("testnet");
+    await expect(network.getByRole("option", { name: /Stellar Mainnet/ })).toBeDisabled();
+    await portfolio.getByRole("button", { name: "Network", exact: true }).click();
+    await expect(portfolio.getByRole("region", { name: "Network activity" })).toBeVisible();
+    await expect(network).toHaveValue("testnet");
+    await portfolio.getByRole("button", { name: "Close Wallet portfolio" }).click();
+    await expect(network).toHaveCount(0);
     const balance = page.locator("#source-token-balance");
     await expect(balance).toHaveText("0 USDC");
 
@@ -104,7 +121,7 @@ try {
     await expect(review).toBeDisabled();
     assert.deepEqual(errors, []);
     console.log(
-      `${width}px: exact balance below selected token, lean fields, and invalid review blocking verified.`,
+      `${width}px: dark default, wallet network selector, and lean bridge fields verified.`,
     );
     await page.close();
   }

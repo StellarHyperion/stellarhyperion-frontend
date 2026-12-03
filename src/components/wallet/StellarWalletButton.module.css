@@ -6,7 +6,8 @@
 .avatar,
 .identity button,
 .actions button,
-.views button {
+.views button,
+.networkSelect select {
   min-block-size: var(--tap-target);
   border: 1px solid var(--edge-color-strong);
   border-radius: 999px;
@@ -24,7 +25,8 @@
 .avatar:hover,
 .identity button:hover,
 .actions button:hover,
-.views button:hover {
+.views button:hover,
+.networkSelect select:hover {
   border-color: var(--text-secondary);
   background: var(--surface-raised);
 }
@@ -57,6 +59,22 @@
 }
 .actions p {
   flex-basis: 100%;
+}
+.networkSelect {
+  position: relative;
+}
+.networkSelect select {
+  appearance: none;
+  inline-size: 100%;
+  padding-inline-end: 32px;
+}
+.networkSelect svg {
+  position: absolute;
+  inset-inline-end: 12px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: var(--text-secondary);
+  pointer-events: none;
 }
 .views {
   display: grid;

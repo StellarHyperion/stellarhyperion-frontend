@@ -95,63 +95,6 @@
 .navLink:hover {
   color: var(--text-primary);
 }
-.actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-.network {
-  position: relative;
-}
-.network select {
-  appearance: none;
-  min-height: var(--tap-target);
-  width: 9.25rem;
-  padding-inline: 12px 30px;
-  color: var(--text-primary);
-  background: var(--surface-panel);
-  border: 1px solid var(--edge-color);
-  border-radius: 999px;
-  font: inherit;
-  font-size: 0.75rem;
-  cursor: pointer;
-}
-.network svg {
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-.themeToggle {
-  display: grid;
-  place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  cursor: pointer;
-  border: 1px solid var(--edge-color);
-  border-radius: 999px;
-  background: var(--surface-raised);
-  color: var(--text-secondary);
-  transition:
-    color var(--motion-state),
-    background var(--motion-state),
-    transform var(--motion-state) var(--ease-enter);
-}
-.themeToggle:hover {
-  color: var(--text-primary);
-  background: var(--surface-panel);
-}
-.themeToggle svg {
-  transition: transform var(--motion-state) var(--ease-enter);
-}
-.themeToggle:hover svg {
-  transform: rotate(-12deg);
-}
-.themeToggle:active {
-  transform: scale(0.92);
-}
 .main {
   min-width: 0;
 }
@@ -217,22 +160,13 @@
 }
 @media (width <= 40rem) {
   .headerInner {
-    gap: var(--space-3);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
   .brandGroup {
-    justify-content: space-between;
-    width: 100%;
+    display: contents;
   }
-  .actions {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    width: 100%;
-    gap: var(--space-2);
-  }
-  .network select {
-    max-width: 100%;
-  }
-  .navLink {
-    padding: var(--space-2) var(--space-3);
+  .navLinks {
+    grid-area: 2 / 1 / 3 / -1;
   }
 }
