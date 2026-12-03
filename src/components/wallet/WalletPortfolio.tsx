@@ -26,7 +26,9 @@ function Holdings({ account }: { account: string }) {
       .catch(() => {
         if (!controller.signal.aborted) setResponse({ revision, data: null });
       });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+    };
   }, [account, revision]);
 
   return (
@@ -47,7 +49,9 @@ function Holdings({ account }: { account: string }) {
           className={styles.refresh}
           aria-label="Refresh wallet balances"
           disabled={pending}
-          onClick={() => setRevision((current) => current + 1)}
+          onClick={() => {
+            setRevision((current) => current + 1);
+          }}
         >
           <RefreshCw size={16} aria-hidden="true" />
         </button>
@@ -60,7 +64,7 @@ function Holdings({ account }: { account: string }) {
           {data.unpriced === 1 ? "is" : "are"} excluded.
         </p>
       ) : null}
-      {data && data.holdings.length === 0 && <p>No supported assets in this wallet.</p>}
+      {data?.holdings.length === 0 && <p>No supported assets in this wallet.</p>}
       {!!data?.holdings.length && (
         <ul className={styles.assets} aria-label="Stellar wallet balances">
           {data.holdings.map(({ asset, balance, value }) => (
@@ -108,7 +112,9 @@ export function WalletPortfolio() {
         aria-controls={panel}
         aria-expanded={expanded}
         title={expanded ? "Collapse wallet assets" : "Show wallet assets"}
-        onClick={() => setExpanded(!expanded)}
+        onClick={() => {
+          setExpanded(!expanded);
+        }}
       >
         <ToggleIcon size={19} aria-hidden="true" />
         <span>Wallet assets</span>

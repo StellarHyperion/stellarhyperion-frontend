@@ -15,9 +15,9 @@ function holding(id: string, balance: string, trustline: SourceAsset["trustline"
 
 describe("testnet wallet portfolio", () => {
   it("totals canonical USDC and validated quotes exactly, excluding unpriced assets", async () => {
-    const estimate = vi.fn(async (asset: SourceAsset) => {
-      if (asset.id !== "native") throw new Error("no route");
-      return 15_000_001n;
+    const estimate = vi.fn((asset: SourceAsset) => {
+      if (asset.id !== "native") return Promise.reject(new Error("no route"));
+      return Promise.resolve(15_000_001n);
     });
     const data = await estimatePortfolio(
       [
@@ -43,7 +43,7 @@ describe("testnet wallet portfolio", () => {
   });
 
   it("limits pricing requests without hiding the unpriced balances", async () => {
-    const estimate = vi.fn(async () => 1n);
+    const estimate = vi.fn(() => Promise.resolve(1n));
     const assets = Array.from({ length: 11 }, (_, index) => holding(`token-${index}`, "3"));
     const data = await estimatePortfolio(assets, "USDC", estimate, new AbortController().signal);
     expect(estimate).toHaveBeenCalledTimes(8);
@@ -54,7 +54,7 @@ describe("testnet wallet portfolio", () => {
   it("stops fetching when the account changes or the sidebar closes", async () => {
     const controller = new AbortController();
     controller.abort();
-    const estimate = vi.fn(async () => 1n);
+    const estimate = vi.fn(() => Promise.resolve(1n));
     await expect(
       estimatePortfolio([holding("native", "20", "native")], "USDC", estimate, controller.signal),
     ).rejects.toThrow();

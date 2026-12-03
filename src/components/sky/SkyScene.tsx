@@ -23,7 +23,9 @@ export function SkyScene() {
           .then(async ({ mountSky }) => {
             if (!abort.signal.aborted) cleanup = await mountSky(element, abort.signal);
           })
-          .catch(() => {});
+          .catch(() => {
+            delete element.dataset.ready;
+          });
       }, 350);
     });
     observer.observe(element);

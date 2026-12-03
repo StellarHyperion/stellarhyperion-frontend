@@ -20,7 +20,10 @@ function compile(gl: WebGLRenderingContext, type: number, source: string) {
 export async function mountSky(canvas: HTMLCanvasElement, signal: AbortSignal) {
   const stage = canvas.parentElement?.parentElement;
   const workArea = stage?.parentElement;
-  if (!stage || !workArea || signal.aborted) return;
+  const aborted = () => signal.aborted;
+  if (!stage || !workArea || aborted()) return;
+  const viewport: HTMLElement = stage;
+  const workspace: HTMLElement = workArea;
   const gl = canvas.getContext("webgl", {
     alpha: false,
     antialias: false,
@@ -31,8 +34,8 @@ export async function mountSky(canvas: HTMLCanvasElement, signal: AbortSignal) {
   if (!gl) return;
   const vertex = compile(gl, gl.VERTEX_SHADER, vertexShader);
   const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentShader);
-  const program = gl.createProgram();
-  const buffer = gl.createBuffer();
+  const program = gl.createProgram() as WebGLProgram | null;
+  const buffer = gl.createBuffer() as WebGLBuffer | null;
   const textures: WebGLTexture[] = [];
   const removeResources = () => {
     for (const texture of textures) gl.deleteTexture(texture);
@@ -58,8 +61,8 @@ export async function mountSky(canvas: HTMLCanvasElement, signal: AbortSignal) {
     image.decoding = "async";
     image.src = `/sky/${textureFiles[index]}.webp`;
     await image.decode();
-    if (signal.aborted) return false;
-    const texture = gl.createTexture();
+    if (aborted()) return false;
+    const texture = gl.createTexture() as WebGLTexture | null;
     if (!texture) return false;
     textures.push(texture);
     ratios[index] = image.naturalWidth / image.naturalHeight;
@@ -73,7 +76,7 @@ export async function mountSky(canvas: HTMLCanvasElement, signal: AbortSignal) {
     return true;
   };
   const uploaded = await Promise.allSettled(textureNames.map((_, index) => upload(index)));
-  if (signal.aborted || uploaded.some((result) => result.status !== "fulfilled" || !result.value)) {
+  if (aborted() || uploaded.some((result) => result.status !== "fulfilled" || !result.value)) {
     removeResources();
     return;
   }
@@ -91,11 +94,13 @@ export async function mountSky(canvas: HTMLCanvasElement, signal: AbortSignal) {
   const opening = uniform("opening");
   const motion = uniform("motion");
   gl.uniform4fv(uniform("imageAspect"), ratios);
-  textureNames.forEach((name, index) => gl.uniform1i(uniform(name), index));
+  textureNames.forEach((name, index) => {
+    gl.uniform1i(uniform(name), index);
+  });
 
   const preference = matchMedia("(prefers-reduced-motion: reduce)");
   const pointer = { x: 0, y: 0, inside: false };
-  const tears: Array<{ x: number; y: number; born: number; life: number; radius: number }> = [];
+  const tears: { x: number; y: number; born: number; life: number; radius: number }[] = [];
   const tearBuffer = new Float32Array(tearLimit * 4);
   let lastTear: { x: number; y: number } | undefined;
   let visible = false;
@@ -107,10 +112,9 @@ export async function mountSky(canvas: HTMLCanvasElement, signal: AbortSignal) {
   let resized = true;
   let size = { width: 0, height: 0 };
 
-  function render(now: number) {
-    if (!gl) return;
+  const render = (now: number) => {
     if (resized) {
-      const { width, height } = stage!.getBoundingClientRect();
+      const { width, height } = viewport.getBoundingClientRect();
       if (!width || !height) return;
       const density = Math.min(1.5, devicePixelRatio || 1, Math.sqrt(475_000 / (width * height)));
       canvas.width = Math.max(1, Math.round(width * density));
@@ -138,8 +142,8 @@ export async function mountSky(canvas: HTMLCanvasElement, signal: AbortSignal) {
     gl.uniform1f(opening, preference.matches ? 1 : aperture);
     gl.uniform1f(motion, Number(!preference.matches));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    if (!canvas.dataset.ready) canvas.dataset.ready = "true";
-  }
+    canvas.dataset.ready ??= "true";
+  };
 
   function tick(now: number) {
     raf = 0;
@@ -182,7 +186,7 @@ export async function mountSky(canvas: HTMLCanvasElement, signal: AbortSignal) {
       (event.pointerType === "touch" && !event.buttons && event.type === "pointermove")
     )
       return;
-    const bounds = stage!.getBoundingClientRect();
+    const bounds = viewport.getBoundingClientRect();
     pointer.x = (event.clientX - bounds.left - size.width / 2) / size.height;
     pointer.y = (size.height / 2 - event.clientY + bounds.top) / size.height;
     pointer.inside = true;
@@ -213,7 +217,7 @@ export async function mountSky(canvas: HTMLCanvasElement, signal: AbortSignal) {
   function checkFocus(event?: FocusEvent) {
     const next = event?.type === "focusout" ? event.relatedTarget : document.activeElement;
     const active =
-      next instanceof HTMLElement && workArea!.contains(next) && !stage!.contains(next);
+      next instanceof HTMLElement && workspace.contains(next) && !viewport.contains(next);
     if (focused === active) return;
     focused = active;
     if (focused) leave();

@@ -23,7 +23,7 @@ export async function estimatePortfolio(
   estimate: (asset: SourceAsset, balance: bigint) => Promise<bigint>,
   signal: AbortSignal,
 ): Promise<WalletPortfolioData> {
-  const holdings: Array<{ asset: SourceAsset; balance: bigint; value: bigint | null }> = [];
+  const holdings: { asset: SourceAsset; balance: bigint; value: bigint | null }[] = [];
   const seen = new Set<string>();
   for (const asset of assets) {
     if (seen.has(asset.id) || !asset.balance || !balancePattern.test(asset.balance)) continue;

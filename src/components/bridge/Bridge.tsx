@@ -1849,7 +1849,7 @@ export function Bridge() {
     valid &&
     (!runtimeReady ||
       !!laneError ||
-      (valid && lane !== null && !lane.available) ||
+      (lane !== null && !lane.available) ||
       !!quoteError ||
       !!simulationError);
   const validationSummary = [
