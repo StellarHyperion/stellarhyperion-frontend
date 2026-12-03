@@ -4,6 +4,11 @@
  */
 
 :root {
+  --sky-base: #090710;
+  --sky-text: #f9f6ff;
+  --sky-muted: #d3c9e7;
+  --sky-line: #a891f5;
+  --sky-halo: #5532aa;
   /* ----------------------------------------------------------------------------
    * Roll 1: deep ink, copper signal, cold instrument counterweight
    *

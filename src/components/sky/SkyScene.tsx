@@ -1,0 +1,36 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import styles from "./SkyScene.module.css";
+
+export function SkyScene() {
+  const canvas = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const element = canvas.current;
+    if (!element) return;
+    const abort = new AbortController();
+    let cleanup: (() => void) | undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      observer.disconnect();
+      void import("./sky-renderer")
+        .then(async ({ mountSky }) => {
+          if (!abort.signal.aborted) cleanup = await mountSky(element, abort.signal);
+        })
+        .catch(() => {});
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      abort.abort();
+      cleanup?.();
+    };
+  }, []);
+
+  return (
+    <div className={styles.scene} aria-hidden="true">
+      <canvas ref={canvas} className={styles.canvas} />
+    </div>
+  );
+}

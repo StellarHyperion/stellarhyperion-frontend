@@ -13,11 +13,11 @@ import "./globals.css";
  */
 export const metadata: Metadata = {
   title: {
-    default: "Hyperion, a router for Stellar and EVM",
+    default: "Hyperion | Stellar Testnet bridge",
     template: "%s / Hyperion",
   },
   description:
-    "Stellar testnet transfers through configured Axelar ITS lanes, with wallet signing and on-chain transaction tracking.",
+    "Bridge assets from Stellar Testnet using Axelar or Circle, and follow them to their destination.",
   applicationName: "Hyperion",
   authors: [{ name: "dotmantissa" }],
   // Generated from the mark component by `npm run icons`, so the tab and the header cannot drift.
