@@ -1,5 +1,6 @@
 import { Bridge, ClaimRecovery } from "../components/bridge/Bridge";
 import { SkyScene } from "../components/sky/SkyScene";
+import { WalletPortfolio } from "../components/wallet/WalletPortfolio";
 import styles from "./page.module.css";
 
 export default function HomePage() {
@@ -17,6 +18,7 @@ export default function HomePage() {
         </div>
       </section>
       <div className={styles.workspace}>
+        <WalletPortfolio />
         <div className={styles.composer}>
           <Bridge />
           <ClaimRecovery />

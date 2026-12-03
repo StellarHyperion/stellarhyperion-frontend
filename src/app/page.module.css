@@ -52,12 +52,20 @@
 
 .workspace {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(15rem, 0.65fr) minmax(0, 1.35fr);
+  gap: clamp(18px, 4vw, 64px);
+  align-items: start;
   width: min(var(--workspace-width), calc(100% - var(--gutter) * 2));
   margin: -48px auto 0;
   padding: clamp(14px, 3vw, 36px);
   border: 1px solid var(--edge-color-strong);
   border-radius: 16px;
   background: var(--surface-raised);
+}
+
+.workspace:has([data-wallet-panel][data-expanded="false"]) {
+  grid-template-columns: 10.5rem minmax(0, 1fr);
 }
 
 .workspace::before {
@@ -81,6 +89,21 @@
     animation: reveal 720ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
 
+  .intro h1 {
+    animation: wipe 850ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .workspace {
+    animation: reveal 680ms 120ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  @keyframes wipe {
+    from {
+      clip-path: inset(11% 0 22%);
+      transform: translateY(10px);
+    }
+  }
+
   @keyframes reveal {
     from {
       opacity: 0.35;
@@ -89,8 +112,10 @@
   }
 }
 
-@media (width <= 40rem) {
-  .workspace {
+@media (width <= 52rem) {
+  .workspace,
+  .workspace:has([data-wallet-panel][data-expanded="false"]) {
+    grid-template-columns: minmax(0, 1fr);
     width: calc(100% - 20px);
     margin-top: -52px;
     padding: 10px;

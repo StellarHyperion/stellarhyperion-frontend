@@ -1,0 +1,140 @@
+.sidebar {
+  min-width: 0;
+  padding-block-end: 12px;
+  border-block-end: 1px solid var(--edge-color);
+}
+
+.toggle,
+.refresh {
+  border: 0;
+  color: var(--text-primary);
+  background: transparent;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.toggle {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: start;
+}
+
+.toggle:hover,
+.refresh:hover:not(:disabled) {
+  background: var(--surface-panel);
+}
+
+.chevron {
+  color: var(--text-secondary);
+}
+
+.toggle[aria-expanded="true"] .chevron {
+  transform: rotate(180deg);
+}
+
+.holdings,
+.empty {
+  padding: 12px 8px 0;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.holdings {
+  display: grid;
+  gap: 12px;
+}
+
+.totalRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.totalRow strong {
+  color: var(--text-primary);
+  display: block;
+  font-size: clamp(1.05rem, 2.4vw, 1.4rem);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.totalRow small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+.refresh {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  border-radius: 8px;
+}
+
+.refresh:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.assets {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-height: 18rem;
+  overflow: auto;
+}
+
+.asset {
+  display: grid;
+  grid-template-columns: minmax(0, 0.6fr) minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--edge-color);
+  overflow-wrap: anywhere;
+}
+
+.asset div:last-child {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.asset strong,
+.asset span {
+  display: block;
+}
+
+.asset strong {
+  color: var(--text-primary);
+}
+
+.asset span,
+.disclosure {
+  font-size: 0.75rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chevron {
+    transition: transform 200ms var(--ease-enter);
+  }
+
+  .holdings,
+  .empty {
+    animation: expand 230ms var(--ease-enter) both;
+  }
+
+  @keyframes expand {
+    from {
+      opacity: 0.5;
+      transform: translateY(-4px);
+    }
+  }
+}
