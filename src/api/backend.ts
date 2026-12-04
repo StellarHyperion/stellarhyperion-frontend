@@ -275,6 +275,12 @@ interface CachedResponse {
 
 const responseCache = new Map<string, CachedResponse>();
 
+class IndexerHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`The transfer indexer returned HTTP ${status}. No sample records are shown.`);
+  }
+}
+
 export function getRouteName(route: number): string {
   switch (route) {
     case 0:
@@ -340,10 +346,10 @@ async function request<T>(
     responseCache.delete(url);
     return null;
   }
-  if (!response.ok)
-    throw new Error(
-      `The transfer indexer returned HTTP ${response.status}. No sample records are shown.`,
-    );
+  if (!response.ok) {
+    if (response.status === 409) responseCache.delete(url);
+    throw new IndexerHttpError(response.status);
+  }
   const value = (await response.json()) as T;
   const etag = response.headers.get("ETag");
   if (etag) responseCache.set(url, { etag, value });
@@ -376,13 +382,34 @@ export async function fetchIndexerMetrics(
   return await request<IndexerMetrics>("/v1/metrics", false, signal);
 }
 
-export function fetchTransferByTx(
+export async function fetchTransferByTx(
   hash: string,
   signal?: AbortSignal | TransferRequestOptions,
 ): Promise<FormattedTransfer | null> {
   if (!/^[0-9a-f]{64}$/i.test(hash))
-    return Promise.reject(new Error("Enter a 64-character Stellar transaction hash."));
-  return request<FormattedTransfer>(`/v1/transfers/by-tx/${hash.toLowerCase()}`, true, signal);
+    throw new Error("Enter a 64-character Stellar transaction hash.");
+  const canonicalHash = hash.toLowerCase();
+  try {
+    const transfer = await request<FormattedTransfer>(
+      `/v1/transfers/by-tx/${canonicalHash}`,
+      true,
+      signal,
+    );
+    const source = transfer?.origin;
+    if (
+      transfer !== null &&
+      (source?.chain !== "stellar-testnet" ||
+        typeof source.txHash !== "string" ||
+        source.txHash.toLowerCase() !== canonicalHash)
+    ) {
+      throw new Error("The indexed record is not the requested Stellar source transaction.");
+    }
+    return transfer;
+  } catch (cause) {
+    if (cause instanceof IndexerHttpError && cause.status === 409)
+      throw new Error("Multiple indexed records match this transaction. Check transfer history.");
+    throw cause;
+  }
 }
 
 export async function fetchTransferEvidence(
