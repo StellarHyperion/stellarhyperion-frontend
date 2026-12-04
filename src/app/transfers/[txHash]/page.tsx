@@ -70,7 +70,10 @@ function TransferDetailContent({ txHash }: { txHash: string }) {
             }
           })
           .catch((cause: unknown) => {
-            if (current()) setIndexerError(errorMessage(cause));
+            if (current()) {
+              setRecord(null);
+              setIndexerError(errorMessage(cause));
+            }
           }),
       ]);
       if (current()) setLoading(false);

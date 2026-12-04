@@ -253,6 +253,35 @@ describe("Real indexer client", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 404 })));
     expect(await fetchTransferByTx("a".repeat(64))).toBeNull();
   });
+  it("does not reuse cached delivery after a transaction lookup becomes ambiguous", async () => {
+    vi.stubEnv("NEXT_PUBLIC_HYPERION_API_URL", "https://etag-conflict.example");
+    const payload = record();
+    const hash = payload.origin.txHash;
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify(payload), { headers: { ETag: '"v1"' } }))
+      .mockResolvedValueOnce(new Response("{}", { status: 409 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(payload)));
+    vi.stubGlobal("fetch", fetcher);
+
+    await expect(fetchTransferByTx(hash)).resolves.toEqual(payload);
+    await expect(fetchTransferByTx(hash)).rejects.toThrow("Multiple indexed records");
+    await expect(fetchTransferByTx(hash)).resolves.toEqual(payload);
+    expect(fetcher.mock.calls[1]?.[1]).toMatchObject({ headers: { "If-None-Match": '"v1"' } });
+    expect(fetcher.mock.calls[2]?.[1]).toMatchObject({ headers: { Accept: "application/json" } });
+    expect(fetcher.mock.calls[2]?.[1]?.headers).not.toHaveProperty("If-None-Match");
+  });
+  it("rejects matches that are not the requested Stellar source transaction", async () => {
+    vi.stubEnv("NEXT_PUBLIC_HYPERION_API_URL", "https://indexer.example");
+    const hash = "c".repeat(64);
+    for (const payload of [
+      record({}, { txHash: hash }),
+      record({ chain: "sepolia", txHash: hash }),
+    ]) {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(payload))));
+      await expect(fetchTransferByTx(hash)).rejects.toThrow("not the requested Stellar source");
+    }
+  });
   it("rejects invalid hashes before making any indexer request", async () => {
     const fetcher = vi.fn();
     vi.stubGlobal("fetch", fetcher);
