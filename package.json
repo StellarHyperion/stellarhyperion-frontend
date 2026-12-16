@@ -33,7 +33,8 @@
     "test:browser:assistive": "node scripts/browser-assistive-audit.mjs",
     "test:browser:deployment": "node scripts/browser-deployment-revision.mjs",
     "test:browser:firefox": "HYPERION_BROWSER=firefox node scripts/browser-smoke.mjs",
-    "test:browser:trace": "HYPERION_PROVIDER_DELAY_MS=75 node scripts/browser-performance-trace.mjs"
+    "test:browser:trace": "HYPERION_PROVIDER_DELAY_MS=75 node scripts/browser-performance-trace.mjs",
+    "test:browser:sky-resize": "node scripts/browser-sky-resize.mjs"
   },
   "dependencies": {
     "@albedo-link/intent": "^0.13.0",
