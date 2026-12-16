@@ -303,6 +303,75 @@ export function importCheckpoint(raw: string): TransferCheckpoint | null {
   }
 }
 
+export interface RecoveryCheckpointMetadata {
+  readonly schema: "legacy" | "version-1";
+  readonly schemaLabel: string;
+  readonly recordedDeploymentCommit: string | null;
+  readonly activeDeploymentCommit: string;
+  readonly deploymentDescription: string;
+  readonly readableFacts: string;
+}
+
+/**
+ * Describes which facts this app can read from a saved recovery record without changing any
+ * ownership, network, deployment or transaction integrity rule.
+ */
+export function describeRecoveryCheckpoint(
+  checkpoint: TransferCheckpoint,
+  activeDeploymentCommit = STELLAR_DEPLOYMENT.commit,
+): RecoveryCheckpointMetadata {
+  const schema = checkpoint.schemaVersion === undefined ? "legacy" : "version-1";
+  const recordedDeploymentCommit = checkpoint.deploymentCommit ?? null;
+  const archived = archivedRouterFor(checkpoint.router);
+  const deploymentDescription =
+    recordedDeploymentCommit === null
+      ? `No deployment version was recorded. This app deployment is ${activeDeploymentCommit}; existing network and router checks still apply.`
+      : recordedDeploymentCommit === activeDeploymentCommit
+        ? `Recorded deployment ${recordedDeploymentCommit} matches this app deployment ${activeDeploymentCommit}.`
+        : archived?.commit === recordedDeploymentCommit
+          ? `Recorded deployment ${recordedDeploymentCommit} is an archived deployment; this app deployment is ${activeDeploymentCommit}.`
+          : `Recorded deployment ${recordedDeploymentCommit} differs from this app deployment ${activeDeploymentCommit}.`;
+  return {
+    schema,
+    schemaLabel:
+      schema === "legacy" ? "Legacy recovery schema (unversioned)" : "Recovery schema version 1",
+    recordedDeploymentCommit,
+    activeDeploymentCommit,
+    deploymentDescription,
+    readableFacts:
+      schema === "legacy"
+        ? "Readable from this older schema: signed transaction hash, account, recipient, destination, route, amount, stage and any recorded source asset. The original app version and schema revision were not recorded."
+        : "Readable from schema version 1: signed transaction hash, account, recipient, destination, route, amount, stage, source asset and recorded revision and deployment metadata.",
+  };
+}
+
+/**
+ * Gives a specific explanation when a pasted export was created by a newer schema. Malformed
+ * inputs still use the existing bounded generic error so no untrusted payload is echoed.
+ */
+export function describeRecoveryImport(
+  raw: string,
+  activeDeploymentCommit = STELLAR_DEPLOYMENT.commit,
+): string | null {
+  if (raw.length > 16384) return null;
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const record = value as Record<string, unknown>;
+    const futureVersion = (candidate: unknown): string | null => {
+      if (typeof candidate === "number" && Number.isFinite(candidate) && candidate > 1)
+        return String(candidate);
+      return null;
+    };
+    const exportVersion = futureVersion(record.exportVersion);
+    const schemaVersion = futureVersion(record.schemaVersion);
+    if (!exportVersion && !schemaVersion) return null;
+    return `This recovery record was created by a newer app schema (${exportVersion ? `export version ${exportVersion}` : "current export version"}${schemaVersion ? `, checkpoint schema version ${schemaVersion}` : ""}). This app deployment ${activeDeploymentCommit} can check version 1 recovery records against Stellar Testnet only. The record remains read-only here; open it with the app version that created it. Ownership, network and signature checks were not changed.`;
+  } catch {
+    return null;
+  }
+}
+
 // Returns true only when the checkpoint still describes the same account, destination, route,
 // amount and intent as the current session. A different account or intent means a saved
 // confirmation must never be reapplied to a new transfer.
@@ -420,7 +489,7 @@ function storageRecoveryError(): string | null {
     )
       return "This saved transaction belongs to another router or token deployment. Reconnect to its original deployment; its exact checkpoint is preserved.";
     if (record?.schemaVersion !== undefined && record.schemaVersion !== 1)
-      return "This saved transaction uses an unsupported recovery version. Keep its data and open it with the compatible app before signing another transaction.";
+      return `This saved transaction uses an unsupported recovery version. This app deployment ${STELLAR_DEPLOYMENT.commit} can read recovery schema version 1 only. Keep its data and open it with the compatible app before signing another transaction.`;
   } catch {
     /* Malformed unresolved records must remain intact. */
   }

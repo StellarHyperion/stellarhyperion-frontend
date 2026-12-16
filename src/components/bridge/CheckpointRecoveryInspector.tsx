@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   checkpointIdentity,
+  describeRecoveryCheckpoint,
   importCheckpoint,
   getTransferCheckpoint,
   type TransferCheckpoint,
@@ -30,6 +31,7 @@ export function CheckpointRecoveryInspector({ checkpoint }: { checkpoint: Transf
     [identity],
   );
   const activeAudit = audit?.identity === identity ? audit.value : null;
+  const versionMetadata = describeRecoveryCheckpoint(checkpoint);
   const check = async () => {
     if (request.current) return;
     const controller = new AbortController();
@@ -67,6 +69,11 @@ export function CheckpointRecoveryInspector({ checkpoint }: { checkpoint: Transf
   return (
     <details className={styles.recoveryInspector}>
       <summary>{message("recoveryCompare")}</summary>
+      <section className={styles.recoveryVersion} aria-label="Recovery record version">
+        <p>{versionMetadata.schemaLabel}</p>
+        <p>{versionMetadata.deploymentDescription}</p>
+        <p>{versionMetadata.readableFacts}</p>
+      </section>
       <p id="recovery-import-help">{message("recoveryCompareHelp")}</p>
       <label htmlFor="recovery-import">{message("recoveryMetadata")}</label>
       <textarea

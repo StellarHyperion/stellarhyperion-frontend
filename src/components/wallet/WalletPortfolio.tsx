@@ -1,12 +1,24 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { ArrowUpRight, RefreshCw } from "lucide-react";
 import { formatUnits } from "@hyperion/protocol";
 import { useEffect, useState } from "react";
 import type { WalletPortfolioData } from "../../lib/wallet-portfolio";
+import {
+  announceWalletBridgeDraft,
+  bridgeDraftHref,
+  isBridgeCompatibleHolding,
+} from "../../lib/wallet-bridge-link";
 import styles from "./WalletPortfolio.module.css";
 
-export default function WalletPortfolio({ account }: { account: string }) {
+export default function WalletPortfolio({
+  account,
+  onNavigate,
+}: {
+  account: string;
+  onNavigate?: () => void;
+}) {
   const [revision, setRevision] = useState(0);
   const [response, setResponse] = useState<{
     revision: number;
@@ -80,6 +92,21 @@ export default function WalletPortfolio({ account }: { account: string }) {
                 <strong>{formatUnits(balance, 7)}</strong>
                 <span>{value === null ? "Not priced" : `${formatUnits(value, 7)} USDC`}</span>
               </div>
+              {isBridgeCompatibleHolding(asset) && (
+                <Link
+                  className={styles.bridgeLink}
+                  href={bridgeDraftHref(asset)}
+                  prefetch={false}
+                  aria-label={`Bridge ${asset.code}${asset.issuer ? ` issued by ${asset.issuer}` : ""}`}
+                  onClick={() => {
+                    announceWalletBridgeDraft(asset);
+                    onNavigate?.();
+                  }}
+                >
+                  Bridge {asset.code}
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </Link>
+              )}
             </li>
           ))}
         </ul>

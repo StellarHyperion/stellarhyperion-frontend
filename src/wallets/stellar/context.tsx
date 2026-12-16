@@ -11,11 +11,18 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { usePathname } from "next/navigation";
 import type {
   StellarWalletContextValue,
   WalletApprovalProvenance,
   WalletInteractionMode,
 } from "./types";
+import {
+  detectWalletReturn,
+  type WalletReturnNotice as WalletReturnNoticeValue,
+  type WalletReturnSnapshot,
+} from "./return";
+import { WalletReturnNotice } from "./WalletReturnNotice";
 import { TESTNET } from "../../config/testnet";
 import { assertWalletNetwork } from "./signature";
 
@@ -88,6 +95,18 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
     wallet: StellarWalletId;
     guidance: WalletConnectionGuidance;
   } | null>(null);
+  const [walletReturn, setWalletReturn] = useState<WalletReturnNoticeValue | null>(null);
+  const [signingOutcome, setSigningOutcome] = useState<"approved" | "cancelled" | null>(null);
+  const returnSnapshotRef = useRef<WalletReturnSnapshot>({
+    pickerOpen: false,
+    isConnecting: false,
+    authorizing: false,
+    connectionFailed: false,
+    isConnected: false,
+    pendingSigning: false,
+  });
+  const hiddenSnapshotRef = useRef<WalletReturnSnapshot | null>(null);
+  const pageHiddenRef = useRef(false);
   const firstWallet = useRef<HTMLButtonElement>(null);
   const pickerOpener = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
@@ -142,6 +161,54 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
   const coordinator = useRef(createSigningCoordinator(setPendingSigningRequest));
   const pending = useRef<((address: string | null) => void) | null>(null);
   const attempt = useRef(0);
+  const pathname = usePathname();
+  const lastPathname = useRef(pathname);
+
+  // Record only the current facts. Visibility changes decide how to describe them; focus never
+  // changes connection state or counts as an approval.
+  useLayoutEffect(() => {
+    returnSnapshotRef.current = {
+      pickerOpen,
+      isConnecting,
+      authorizing: authorizing !== null,
+      connectionFailed: connectionFailure !== null,
+      isConnected,
+      pendingSigning: pendingSigningRequest !== null,
+      signingOutcome,
+    };
+  }, [
+    pickerOpen,
+    isConnecting,
+    authorizing,
+    connectionFailure,
+    isConnected,
+    pendingSigningRequest,
+    signingOutcome,
+  ]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        pageHiddenRef.current = true;
+        hiddenSnapshotRef.current = returnSnapshotRef.current;
+        return;
+      }
+      if (!pageHiddenRef.current) return;
+      pageHiddenRef.current = false;
+      const before = hiddenSnapshotRef.current ?? returnSnapshotRef.current;
+      hiddenSnapshotRef.current = null;
+      const notice = detectWalletReturn(before, returnSnapshotRef.current);
+      if (notice) setWalletReturn(notice);
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
+
+  const clearWalletReturn = useCallback(() => {
+    setWalletReturn(null);
+  }, []);
   // Identifies the currently bound address/wallet pair. Advances whenever the active
   // connection changes (silent restore, explicit connect, switch, or disconnect). A signing
   // request captures this generation before it asks the wallet to sign, and refuses to hand
@@ -239,7 +306,18 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
     setConnecting(false);
     setError(null);
     setConnectionFailure(null);
+    setWalletReturn(null);
+    setSigningOutcome(null);
   }, []);
+
+  // Navigating to another route cancels a deferred adapter selection before its import or wallet
+  // prompt can resolve. It must not reopen a prompt or write a wallet preference for a page the
+  // user already left.
+  useEffect(() => {
+    if (lastPathname.current === pathname) return;
+    lastPathname.current = pathname;
+    closePicker();
+  }, [pathname, closePicker]);
 
   const connect = useCallback(async () => {
     if (pending.current) return null;
@@ -253,6 +331,8 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
     setConnecting(true);
     setError(null);
     setConnectionFailure(null);
+    setWalletReturn(null);
+    setSigningOutcome(null);
     setAvailability({});
     setPickerOpen(true);
     return await new Promise<string | null>((resolve) => {
@@ -266,6 +346,7 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
     setAuthorizing(id);
     setError(null);
     setConnectionFailure(null);
+    setWalletReturn(null);
     try {
       const value = await connectionGeneration.current.run((signal) =>
         walletAddress(id, true, signal),
@@ -292,6 +373,7 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
         const guidance = walletErrorGuidance(cause);
         setError(guidance.message);
         setConnectionFailure({ wallet: id, guidance });
+        setWalletReturn(null);
       }
     } finally {
       if (attempt.current === version) setAuthorizing(null);
@@ -433,6 +515,7 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
   }, [connectedAddress, walletId, invalidateAccount]);
 
   const cancelSignature = useCallback(() => {
+    setWalletReturn(null);
     coordinator.current.abandon(
       new Error(
         "Stopped waiting for this signature. Close the wallet prompt and review before trying again.",
@@ -474,45 +557,59 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
       // that do not expose a network query API (Albedo, xBull) also do a live check here so
       // wrong-network is caught before the wallet prompt is opened.
       if (networkMismatch) throw new Error(networkMismatch);
+      setWalletReturn(null);
       const livePassphrase = await walletNetwork(walletId);
       const walletName =
         STELLAR_WALLETS.find((wallet) => wallet.id === walletId)?.name ?? "Your wallet";
       assertWalletNetwork(livePassphrase, TESTNET.networkPassphrase, walletName);
       const generation = connectionGeneration.current.value();
-      const result = await coordinator.current.run(
-        {
-          operation: opts?.approval?.operation ?? opts?.operation ?? "transaction",
-          account: connectedAddress,
-        },
-        (signal) =>
-          connectionGeneration.current.run(async (connectionSignal) => {
-            const combined = AbortSignal.any([signal, connectionSignal]);
-            if (addressRef.current !== connectedAddress)
-              throw new Error("Your wallet account changed. Connect again.");
-            const current = await walletCurrentAddress(walletId, combined);
-            combined.throwIfAborted();
-            if (current !== undefined && current !== connectedAddress) {
-              invalidateAccount(
-                connectedAddress,
-                "Your Stellar wallet account changed. Reconnect before reviewing or signing.",
-              );
-              throw new Error("Your wallet account changed. Connect again.");
-            }
-            return walletSign(walletId, transaction, connectedAddress, opts?.approval, {
-              isReadOnly,
-              connectedAccount: connectedAddress,
-              signal: combined,
-            });
-          }),
-      );
+      setSigningOutcome(null);
+      let result: { signedTxXdr: string };
+      try {
+        result = await coordinator.current.run(
+          {
+            operation: opts?.approval?.operation ?? opts?.operation ?? "transaction",
+            account: connectedAddress,
+          },
+          (signal) =>
+            connectionGeneration.current.run(async (connectionSignal) => {
+              const combined = AbortSignal.any([signal, connectionSignal]);
+              if (addressRef.current !== connectedAddress)
+                throw new Error("Your wallet account changed. Connect again.");
+              const current = await walletCurrentAddress(walletId, combined);
+              combined.throwIfAborted();
+              if (current !== undefined && current !== connectedAddress) {
+                invalidateAccount(
+                  connectedAddress,
+                  "Your Stellar wallet account changed. Reconnect before reviewing or signing.",
+                );
+                throw new Error("Your wallet account changed. Connect again.");
+              }
+              return walletSign(walletId, transaction, connectedAddress, opts?.approval, {
+                isReadOnly,
+                connectedAccount: connectedAddress,
+                signal: combined,
+              });
+            }),
+        );
+      } catch (cause) {
+        setSigningOutcome("cancelled");
+        setWalletReturn((current) => (current?.state === "signing-pending" ? null : current));
+        throw cause;
+      }
       // The wallet took long enough to respond that the user disconnected or switched
       // accounts in the meantime. Never hand back a signature bound to a connection that is
       // no longer current - the caller must not treat it as valid, and it must never be
       // auto-resubmitted.
-      if (connectionGeneration.current.value() !== generation)
+      if (connectionGeneration.current.value() !== generation) {
+        setSigningOutcome("cancelled");
+        setWalletReturn((current) => (current?.state === "signing-pending" ? null : current));
         throw new Error(
           "Your wallet connection changed before signing finished. Review and sign again.",
         );
+      }
+      setSigningOutcome("approved");
+      setWalletReturn((current) => (current?.state === "signing-pending" ? null : current));
       return result;
     },
     [
@@ -554,6 +651,8 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
       preferenceError,
       clearRememberedWallet,
       pendingSigningRequest,
+      walletReturn,
+      clearWalletReturn,
       connect,
       disconnect,
       inspectAddress,
@@ -584,6 +683,8 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
       rememberedWallet,
       preferenceError,
       clearRememberedWallet,
+      walletReturn,
+      clearWalletReturn,
       connect,
       disconnect,
       inspectAddress,
@@ -609,6 +710,7 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
             Choose a wallet for Stellar Testnet. Your wallet keeps your keys and approves each
             signature.
           </p>
+          <WalletReturnNotice notice={walletReturn} onDismiss={clearWalletReturn} />
           <div className={styles.wallets}>
             {STELLAR_WALLETS.map((wallet) => (
               <div key={wallet.id} className={styles.row}>
