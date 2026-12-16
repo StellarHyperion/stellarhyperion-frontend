@@ -1513,7 +1513,7 @@ export function Bridge() {
   }, []);
   const shareConfiguration = async () => {
     const params = new URLSearchParams({
-      a: amount,
+      a: amountValidation.valid ? amountValidation.normalized : amount,
       r: recipient,
       d: destination,
       t: String(route),
@@ -1588,7 +1588,7 @@ export function Bridge() {
     const generation = quoteGeneration.current.next();
     let active = true;
     const timer = setTimeout(() => {
-      void quoteTrade(destination, activeSource, amount, route)
+      void quoteTrade(destination, activeSource, amountValidation.normalized, route)
         .then((value) => {
           if (active && quoteGeneration.current.isCurrent(generation)) {
             setFeeCooldown(null);
@@ -1651,6 +1651,7 @@ export function Bridge() {
     if (
       !reviewed ||
       !wallet.address ||
+      !amountValidation.valid ||
       busy ||
       checkpoint ||
       reviewedReserveInsufficient ||
@@ -1683,7 +1684,7 @@ export function Bridge() {
           source,
           recipient,
           reviewed.quote.bridge,
-          parseUnits(amount.trim(), 7),
+          amountValidation.units,
           reviewed.quote.conversion?.sourceMax ?? null,
           reviewed.quote.conversion ? "conversion" : "bridge",
           destination,
@@ -1767,9 +1768,11 @@ export function Bridge() {
       const currentOwner = getOperationOwnership();
       if (currentOwner?.id !== ownership.id) return true;
       const current = liveReview.current;
+      const currentAmount = validateAmount(current.amount);
       if (
         current.recipient !== initialRecipient ||
         current.amount !== initialAmount ||
+        !currentAmount.valid ||
         current.sourceId !== initialSourceId ||
         current.destination !== initialDestination ||
         current.route !== initialRoute
@@ -1788,7 +1791,7 @@ export function Bridge() {
             },
             current.recipient,
             reviewedQuote.bridge,
-            parseUnits(current.amount.trim(), 7),
+            currentAmount.units,
             reviewedQuote.conversion?.sourceMax ?? null,
             reviewedQuote.conversion ? "conversion" : "bridge",
             current.destination,

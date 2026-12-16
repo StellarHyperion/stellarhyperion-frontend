@@ -146,7 +146,8 @@ const english = {
   simulationEstimating: () => "Estimating simulation...",
   approvalBlocked: () => "Approval blocked",
   amountPrompt: () => "Enter an amount to send.",
-  amountPrecision: () => "Enter a positive amount with up to 7 decimal places.",
+  amountPrecision: () =>
+    "Enter a positive amount with up to 7 decimal places; use one comma or period as the decimal separator.",
   amountPositive: () => "Enter an amount greater than zero.",
   amountLimit: () => "Amount exceeds Stellar's asset limit.",
   amountInvalid: () => "Enter a valid amount.",
