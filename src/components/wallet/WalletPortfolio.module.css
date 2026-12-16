@@ -1,4 +1,5 @@
-.refresh {
+.refresh,
+.visibility {
   border: 0;
   color: var(--text-primary);
   background: transparent;
@@ -6,8 +7,16 @@
   cursor: pointer;
 }
 
-.refresh:hover:not(:disabled) {
+.refresh:hover:not(:disabled),
+.visibility:hover {
   background: var(--surface-panel);
+}
+
+.totalActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
 }
 
 .holdings,
@@ -44,7 +53,8 @@
   font-weight: 500;
 }
 
-.refresh {
+.refresh,
+.visibility {
   display: grid;
   flex: 0 0 44px;
   place-items: center;
