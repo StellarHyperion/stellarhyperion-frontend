@@ -1116,6 +1116,21 @@
   outline: 2px solid var(--focus-color);
   outline-offset: 3px;
 }
+
+.recoveryVersion {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--edge-color);
+  border-radius: var(--radius-control);
+  background: var(--surface-panel);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+.recoveryVersion p {
+  margin: 0;
+}
 .recoveryDiagnostics {
   margin-block-start: 12px;
   border-block-start: 1px solid var(--edge-color);
