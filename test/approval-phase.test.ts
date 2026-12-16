@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { approvalPhaseMessage } from "../src/components/bridge/ApprovalDetails";
+import {
+  approvalPhaseMessage,
+  shouldAnnounceApprovalPhase,
+} from "../src/components/bridge/ApprovalDetails";
 
 describe("approval phase announcements", () => {
   it("uses distinct text for preparing, wallet approval and source checking", () => {
@@ -12,9 +15,14 @@ describe("approval phase announcements", () => {
     const firstPoll = approvalPhaseMessage("pending");
     const secondPoll = approvalPhaseMessage("pending");
     expect(secondPoll).toBe(firstPoll);
+    expect(shouldAnnounceApprovalPhase(null, firstPoll)).toBe(true);
+    expect(shouldAnnounceApprovalPhase(firstPoll, secondPoll)).toBe(false);
   });
 
   it("announces a real phase transition with new explanatory text", () => {
-    expect(approvalPhaseMessage("signing")).not.toBe(approvalPhaseMessage("pending"));
+    const signing = approvalPhaseMessage("signing");
+    const pending = approvalPhaseMessage("pending");
+    expect(signing).not.toBe(pending);
+    expect(shouldAnnounceApprovalPhase(signing, pending)).toBe(true);
   });
 });
