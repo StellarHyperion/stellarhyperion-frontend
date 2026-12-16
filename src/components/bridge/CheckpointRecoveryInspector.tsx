@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
   checkpointIdentity,
+  describeRecoveryCheckpoint,
   importCheckpoint,
   getTransferCheckpoint,
   type TransferCheckpoint,
@@ -43,6 +44,7 @@ export function CheckpointRecoveryInspector({
   const activeAudit = audit?.identity === identity ? audit.value : null;
   const observedSourceStatus =
     sourceResult?.txHash === checkpoint.txHash ? sourceResult.status : null;
+  const versionMetadata = describeRecoveryCheckpoint(checkpoint);
   const readings = activeAudit ? recoveryDiagnosticReadings(activeAudit, now) : null;
   useEffect(() => {
     if (!activeAudit) return;
@@ -90,6 +92,11 @@ export function CheckpointRecoveryInspector({
   return (
     <details className={styles.recoveryInspector}>
       <summary>{message("recoveryCompare")}</summary>
+      <section className={styles.recoveryVersion} aria-label="Recovery record version">
+        <p>{versionMetadata.schemaLabel}</p>
+        <p>{versionMetadata.deploymentDescription}</p>
+        <p>{versionMetadata.readableFacts}</p>
+      </section>
       <p id="recovery-import-help">{message("recoveryCompareHelp")}</p>
       {observedSourceStatus && (
         <div role="status">
