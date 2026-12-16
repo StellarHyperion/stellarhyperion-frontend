@@ -3,9 +3,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import {
   checkpointIdentity,
   describeRecoveryCheckpoint,
+  importCheckpoint,
   getTransferCheckpoint,
   type TransferCheckpoint,
 } from "../../contracts/checkpoint";
+import type { TransactionResult } from "../../contracts/stellar";
 import {
   reconcileCheckpointImport,
   retainRecoveryAudit,
@@ -15,7 +17,13 @@ import { recoveryDiagnosticReadings } from "../../lib/recovery-diagnostics";
 import { useMessages } from "../../lib/runtime-capabilities-context";
 import styles from "./Bridge.module.css";
 
-export function CheckpointRecoveryInspector({ checkpoint }: { checkpoint: TransferCheckpoint }) {
+export function CheckpointRecoveryInspector({
+  checkpoint,
+  sourceResult,
+}: {
+  checkpoint: TransferCheckpoint;
+  sourceResult: TransactionResult | null;
+}) {
   const message = useMessages();
   const diagnosticsId = useId();
   const diagnosticsRegionId = useId();
@@ -34,6 +42,8 @@ export function CheckpointRecoveryInspector({ checkpoint }: { checkpoint: Transf
     [identity],
   );
   const activeAudit = audit?.identity === identity ? audit.value : null;
+  const observedSourceStatus =
+    sourceResult?.txHash === checkpoint.txHash ? sourceResult.status : null;
   const versionMetadata = describeRecoveryCheckpoint(checkpoint);
   const readings = activeAudit ? recoveryDiagnosticReadings(activeAudit, now) : null;
   useEffect(() => {
@@ -88,6 +98,19 @@ export function CheckpointRecoveryInspector({ checkpoint }: { checkpoint: Transf
         <p>{versionMetadata.readableFacts}</p>
       </section>
       <p id="recovery-import-help">{message("recoveryCompareHelp")}</p>
+      {observedSourceStatus && (
+        <div role="status">
+          <p>
+            {observedSourceStatus === "pending"
+              ? message("recoverySourcePending")
+              : observedSourceStatus === "confirmed"
+                ? checkpoint.stage === "conversion"
+                  ? message("recoverySourceConfirmedConversion")
+                  : message("recoverySourceConfirmedBridge")
+                : message("recoverySourceFailed")}
+          </p>
+        </div>
+      )}
       <label htmlFor="recovery-import">{message("recoveryMetadata")}</label>
       <textarea
         id="recovery-import"
@@ -142,7 +165,7 @@ export function CheckpointRecoveryInspector({ checkpoint }: { checkpoint: Transf
         >
           {checking && <p role="status">{message("recoveryDiagnosticsUpdating")}</p>}
           {!checking && !readings && <p>{message("recoveryDiagnosticsEmpty")}</p>}
-          {readings && (
+          {activeAudit && readings && (
             <>
               <p role="status">
                 {readings.unresolved
@@ -158,25 +181,39 @@ export function CheckpointRecoveryInspector({ checkpoint }: { checkpoint: Transf
               <p data-elapsed={readings.elapsed}>
                 {message("recoveryAuditElapsed", { elapsed: readings.elapsed })}
               </p>
-              {readings.records.map((record, index) => (
-                <p key={index}>
-                  {message("recoveryAuditRecord", {
-                    number: String(index + 1),
-                    hash: record.hash,
-                    status: record.status,
-                    source: record.source,
-                  })}
-                </p>
-              ))}
-              {activeAudit && (
-                <a
-                  className={styles.transactionLink}
-                  download="hyperion-recovery-audit.json"
-                  href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(activeAudit))}`}
-                >
-                  {message("recoveryAuditDownload")}
-                </a>
-              )}
+              {readings.records.map((record, index) => {
+                const recordCheckpoint = importCheckpoint(
+                  activeAudit.records[index]?.metadata ?? "",
+                );
+                return (
+                  <div key={index}>
+                    <p>
+                      {message("recoveryAuditRecord", {
+                        number: String(index + 1),
+                        hash: record.hash,
+                        status: record.status,
+                        source: record.source,
+                      })}
+                    </p>
+                    <p>
+                      {record.status === "unknown"
+                        ? message("recoverySourceUnresolved")
+                        : record.status === "failed"
+                          ? message("recoverySourceFailed")
+                          : recordCheckpoint?.stage === "conversion"
+                            ? message("recoverySourceConfirmedConversion")
+                            : message("recoverySourceConfirmedBridge")}
+                    </p>
+                  </div>
+                );
+              })}
+              <a
+                className={styles.transactionLink}
+                download="hyperion-recovery-audit.json"
+                href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(activeAudit))}`}
+              >
+                {message("recoveryAuditDownload")}
+              </a>
             </>
           )}
         </div>

@@ -1114,7 +1114,11 @@ function PendingTransferDialog({
             >
               View on Stellar Expert <ArrowUpRight size={14} aria-hidden="true" />
             </a>
-            <CheckpointRecoveryInspector key={recoveryOwner} checkpoint={checkpoint} />
+            <CheckpointRecoveryInspector
+              key={recoveryOwner}
+              checkpoint={checkpoint}
+              sourceResult={sourceResult}
+            />
             {error && visibleCurrent?.status === "unknown" && <p>{error}</p>}
           </div>
         </details>
