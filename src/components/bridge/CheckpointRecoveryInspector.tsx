@@ -6,6 +6,7 @@ import {
   getTransferCheckpoint,
   type TransferCheckpoint,
 } from "../../contracts/checkpoint";
+import type { TransactionResult } from "../../contracts/stellar";
 import {
   reconcileCheckpointImport,
   retainRecoveryAudit,
@@ -14,7 +15,13 @@ import {
 import { useMessages } from "../../lib/runtime-capabilities-context";
 import styles from "./Bridge.module.css";
 
-export function CheckpointRecoveryInspector({ checkpoint }: { checkpoint: TransferCheckpoint }) {
+export function CheckpointRecoveryInspector({
+  checkpoint,
+  sourceResult,
+}: {
+  checkpoint: TransferCheckpoint;
+  sourceResult: TransactionResult | null;
+}) {
   const message = useMessages();
   const [raw, setRaw] = useState("");
   const [audit, setAudit] = useState<{ identity: string; value: RecoveryAudit } | null>(null);
@@ -30,6 +37,8 @@ export function CheckpointRecoveryInspector({ checkpoint }: { checkpoint: Transf
     [identity],
   );
   const activeAudit = audit?.identity === identity ? audit.value : null;
+  const observedSourceStatus =
+    sourceResult?.txHash === checkpoint.txHash ? sourceResult.status : null;
   const check = async () => {
     if (request.current) return;
     const controller = new AbortController();
@@ -68,6 +77,19 @@ export function CheckpointRecoveryInspector({ checkpoint }: { checkpoint: Transf
     <details className={styles.recoveryInspector}>
       <summary>{message("recoveryCompare")}</summary>
       <p id="recovery-import-help">{message("recoveryCompareHelp")}</p>
+      {observedSourceStatus && (
+        <div role="status">
+          <p>
+            {observedSourceStatus === "pending"
+              ? message("recoverySourcePending")
+              : observedSourceStatus === "confirmed"
+                ? checkpoint.stage === "conversion"
+                  ? message("recoverySourceConfirmedConversion")
+                  : message("recoverySourceConfirmedBridge")
+                : message("recoverySourceFailed")}
+          </p>
+        </div>
+      )}
       <label htmlFor="recovery-import">{message("recoveryMetadata")}</label>
       <textarea
         id="recovery-import"
@@ -120,16 +142,30 @@ export function CheckpointRecoveryInspector({ checkpoint }: { checkpoint: Transf
               comparison: activeAudit.comparison,
             })}
           </p>
-          {activeAudit.records.map((record, index) => (
-            <p key={index}>
-              {message("recoveryAuditRecord", {
-                number: String(index + 1),
-                hash: importCheckpoint(record.metadata)?.txHash ?? "",
-                status: record.status,
-                source: record.source,
-              })}
-            </p>
-          ))}
+          {activeAudit.records.map((record, index) => {
+            const recordCheckpoint = importCheckpoint(record.metadata);
+            return (
+              <div key={index}>
+                <p>
+                  {message("recoveryAuditRecord", {
+                    number: String(index + 1),
+                    hash: recordCheckpoint?.txHash ?? "",
+                    status: record.status,
+                    source: record.source,
+                  })}
+                </p>
+                <p>
+                  {record.status === "unknown"
+                    ? message("recoverySourceUnresolved")
+                    : record.status === "failed"
+                      ? message("recoverySourceFailed")
+                      : recordCheckpoint?.stage === "conversion"
+                        ? message("recoverySourceConfirmedConversion")
+                        : message("recoverySourceConfirmedBridge")}
+                </p>
+              </div>
+            );
+          })}
           <a
             className={styles.transactionLink}
             download="hyperion-recovery-audit.json"

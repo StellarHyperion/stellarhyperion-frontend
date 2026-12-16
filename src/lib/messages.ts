@@ -66,6 +66,16 @@ const english = {
   recoveryCompare: () => "Compare a recovery export",
   recoveryCompareHelp: () =>
     "Paste public recovery metadata to check every signed hash against Stellar Testnet. This read cannot sign, resubmit, or replace your saved transaction.",
+  recoverySourcePending: () =>
+    "The signed source is still pending. Keep this checkpoint and check status again; do not submit another transfer.",
+  recoverySourceConfirmedConversion: () =>
+    "The conversion source is confirmed. This does not submit the bridge; review that step separately.",
+  recoverySourceConfirmedBridge: () =>
+    "The bridge source is confirmed. This does not establish destination delivery; check delivery separately.",
+  recoverySourceFailed: () =>
+    "The source transaction failed. This result does not imply a destination payout; the checkpoint is unchanged.",
+  recoverySourceUnresolved: () =>
+    "The source outcome is unresolved. Keep this checkpoint and retry the read; do not infer success or resubmit.",
   recoveryMetadata: () => "Recovery metadata",
   recoveryBothChecking: () => "Checking both records...",
   recoveryEvidenceCheck: () => "Check recovery evidence",
