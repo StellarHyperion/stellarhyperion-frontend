@@ -19,6 +19,10 @@ export function approvalPhaseMessage(phase: TransactionPhase | null): string {
   }
 }
 
+export function shouldAnnounceApprovalPhase(previous: string | null, next: string): boolean {
+  return previous !== next;
+}
+
 /** A live status that only changes when the meaningful approval phase changes. */
 export function ApprovalPhaseStatus({
   busy,
@@ -37,13 +41,19 @@ export function ApprovalPhaseStatus({
       return;
     }
     const next = approvalPhaseMessage(phase);
-    if (next === lastAnnouncement.current) return;
+    if (!shouldAnnounceApprovalPhase(lastAnnouncement.current, next)) return;
     lastAnnouncement.current = next;
     setAnnouncement(next);
   }, [busy, phase]);
 
   return (
-    <p id="approval-phase-status" className={styles.reviewNote} role="status" aria-live="polite" aria-atomic="true">
+    <p
+      id="approval-phase-status"
+      className={styles.reviewNote}
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    >
       {announcement}
     </p>
   );
