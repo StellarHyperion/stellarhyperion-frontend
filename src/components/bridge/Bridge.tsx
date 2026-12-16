@@ -80,6 +80,7 @@ import {
 } from "../../contracts/assets";
 import { planMaxUsdcAmount, planMaxSourceAmount, XLM_MINIMUM_RESERVE } from "../../lib/max-planner";
 import { validateAmount } from "../../lib/amount-validation";
+import { normalizePastedAmount } from "../../lib/amount-paste";
 import {
   checkpointNetworkMatches,
   exportCheckpoint,
@@ -2097,6 +2098,18 @@ export function Bridge() {
               value={amount}
               placeholder="0.00"
               disabled={locked}
+              onPaste={(event) => {
+                const pasted = event.clipboardData.getData("text/plain");
+                event.preventDefault();
+                const normalized = normalizePastedAmount(pasted);
+                if (normalized === null) {
+                  setError("Paste one amount only. Embedded line breaks and multiple values are not accepted.");
+                  return;
+                }
+                setAmount(normalized);
+                invalidateQuote();
+                setError(null);
+              }}
               onChange={(event) => {
                 setAmount(event.target.value);
                 invalidateQuote();
