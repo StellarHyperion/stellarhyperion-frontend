@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { USDC, XLM } from "../src/contracts/assets";
-import { TESTNET } from "../src/config/testnet";
+import { STELLAR_DEPLOYMENT, TESTNET } from "../src/config/testnet";
 import {
   checkpointForAsset,
   checkpointIdentity,
+  describeRecoveryCheckpoint,
+  describeRecoveryImport,
+  importCheckpoint,
   parseCheckpoint,
   saveCheckpoint,
   getTransferCheckpoint,
@@ -261,5 +264,55 @@ describe("pending transfer checkpoints", () => {
       recipient: legacy.recipient,
       bridgeAmount: legacy.bridgeAmount,
     });
+  });
+});
+
+describe("recovery record version metadata", () => {
+  it("explains what a legacy checkpoint records using visible public deployment metadata", () => {
+    const legacy = required(parseCheckpoint(JSON.stringify(checkpoint)));
+    const metadata = describeRecoveryCheckpoint(legacy);
+    expect(metadata.schema).toBe("legacy");
+    expect(metadata.schemaLabel).toMatch(/Legacy recovery schema/);
+    expect(metadata.recordedDeploymentCommit).toBeNull();
+    expect(metadata.deploymentDescription).toContain(STELLAR_DEPLOYMENT.commit);
+    expect(metadata.deploymentDescription).toMatch(/No deployment version was recorded/);
+    expect(metadata.readableFacts).toMatch(/signed transaction hash/);
+    expect(metadata.readableFacts).toMatch(
+      /original app version and schema revision were not recorded/,
+    );
+  });
+
+  it("names current and archived deployment versions without changing availability rules", () => {
+    const legacy = required(parseCheckpoint(JSON.stringify(checkpoint)));
+    const current = {
+      ...legacy,
+      schemaVersion: 1 as const,
+      revision: 2,
+      deploymentCommit: STELLAR_DEPLOYMENT.commit,
+    };
+    expect(describeRecoveryCheckpoint(current).deploymentDescription).toContain(
+      "matches this app deployment",
+    );
+    const archived = { ...current, deploymentCommit: "f".repeat(40) };
+    const description = describeRecoveryCheckpoint(archived).deploymentDescription;
+    expect(description).toContain("f".repeat(40));
+    expect(description).toContain(STELLAR_DEPLOYMENT.commit);
+    expect(description).not.toMatch(/matches this app deployment/);
+  });
+
+  it("explains a newer schema export without accepting or echoing untrusted payloads", () => {
+    const raw = JSON.stringify(checkpoint);
+    expect(describeRecoveryImport(raw)).toBeNull();
+    const futureExport = JSON.stringify({ exportVersion: 2, ...checkpoint, schemaVersion: 2 });
+    const message = describeRecoveryImport(futureExport);
+    expect(importCheckpoint(futureExport)).toBeNull();
+    expect(message).toMatch(/newer app schema/);
+    expect(message).toMatch(/export version 2/);
+    expect(message).toMatch(/checkpoint schema version 2/);
+    expect(message).toContain(STELLAR_DEPLOYMENT.commit);
+    expect(message).toMatch(/Ownership, network and signature checks were not changed/);
+    const futureSchema = JSON.stringify({ exportVersion: 1, ...checkpoint, schemaVersion: 3 });
+    expect(describeRecoveryImport(futureSchema)).toMatch(/checkpoint schema version 3/);
+    expect(importCheckpoint(futureSchema)).toBeNull();
   });
 });

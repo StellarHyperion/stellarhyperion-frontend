@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Wallet,
 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatUnits, parseUnits } from "@hyperion/protocol";
 import { useVisibilityPoll } from "../../lib/visibility-poll";
@@ -100,6 +101,8 @@ import {
 import { AsyncGeneration } from "../../lib/async-generation";
 import { useStellarWallet } from "../../wallets";
 import type { WalletApprovalProvenance } from "../../wallets/stellar";
+import { WalletReturnNotice } from "../../wallets/stellar/WalletReturnNotice";
+import { WALLET_BRIDGE_DRAFT_EVENT } from "../../lib/wallet-bridge-link";
 import {
   AssetIcon,
   CopyableAddress,
@@ -1191,6 +1194,7 @@ function PendingTransferDialog({
               </button>
             </section>
           )}
+          <WalletReturnNotice notice={wallet.walletReturn} onDismiss={wallet.clearWalletReturn} />
           <p className={styles.address}>Recipient: {checkpoint.recipient}</p>
           {cardSimulation && (
             <p className={styles.address}>
@@ -1216,6 +1220,8 @@ export function Bridge() {
   const runtime = useRuntimeCapabilities();
   const wallet = useStellarWallet();
   const checkpoint = useTransferCheckpoint();
+  const searchParams = useSearchParams();
+  const searchString = searchParams.toString();
   const [openedRecovery, setOpenedRecovery] = useState<string | null>(null);
   const recoveryKey = checkpoint ? recoveryDialogKey(checkpoint) : null;
   const recoveryOpen = recoveryKey !== null && openedRecovery === recoveryKey;
@@ -1502,20 +1508,35 @@ export function Bridge() {
       waitController.current?.abort();
     };
   }, [wallet.address]);
-  useEffect(() => {
-    const parsed = parseBridgeFormParams(window.location.search);
+  const applyBridgeDraft = useCallback((search: string) => {
+    const parsed = parseBridgeFormParams(search);
     if (!parsed) return;
+    setSource(parsed.source);
+    setDestination(parsed.destination);
+    setRoute(parsed.route);
+    setAmount(parsed.amount);
+    setRecipient(parsed.recipient);
+    setError(null);
+  }, []);
+  useEffect(() => {
     const timer = setTimeout(() => {
-      setSource(parsed.source);
-      setDestination(parsed.destination);
-      setRoute(parsed.route);
-      setAmount(parsed.amount);
-      setRecipient(parsed.recipient);
+      applyBridgeDraft(searchString ? `?${searchString}` : "");
     }, 0);
     return () => {
       clearTimeout(timer);
     };
-  }, []);
+  }, [applyBridgeDraft, searchString]);
+  useEffect(() => {
+    const onWalletDraft = (event: Event) => {
+      const detail = (event as CustomEvent<{ assetId?: unknown } | null>).detail;
+      if (!detail || typeof detail.assetId !== "string") return;
+      applyBridgeDraft(`?s=${encodeURIComponent(detail.assetId)}`);
+    };
+    window.addEventListener(WALLET_BRIDGE_DRAFT_EVENT, onWalletDraft);
+    return () => {
+      window.removeEventListener(WALLET_BRIDGE_DRAFT_EVENT, onWalletDraft);
+    };
+  }, [applyBridgeDraft]);
   const shareConfiguration = async () => {
     const params = new URLSearchParams({
       a: amount,
@@ -2641,6 +2662,7 @@ export function Bridge() {
             </>
           }
         >
+          <WalletReturnNotice notice={wallet.walletReturn} onDismiss={wallet.clearWalletReturn} />
           <ApprovalPhaseStatus busy={busy} phase={phase} />
           <div className={styles.reviewTotal}>
             <span>{message(reviewed.quote.conversion ? "reviewSendMaximum" : "reviewSend")}</span>

@@ -1,15 +1,27 @@
 "use client";
 
-import { Eye, EyeOff, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { ArrowUpRight, Eye, EyeOff, RefreshCw } from "lucide-react";
 import { formatUnits } from "@hyperion/protocol";
 import { useEffect, useState } from "react";
 import type { WalletPortfolioData } from "../../lib/wallet-portfolio";
 import { useBalancesHidden } from "../../lib/wallet-balance-visibility";
+import {
+  announceWalletBridgeDraft,
+  bridgeDraftHref,
+  isBridgeCompatibleHolding,
+} from "../../lib/wallet-bridge-link";
 import styles from "./WalletPortfolio.module.css";
 
 const hiddenValue = "••••••";
 
-export default function WalletPortfolio({ account }: { account: string }) {
+export default function WalletPortfolio({
+  account,
+  onNavigate,
+}: {
+  account: string;
+  onNavigate?: () => void;
+}) {
   const [revision, setRevision] = useState(0);
   const [hidden, setHidden] = useBalancesHidden();
   const [response, setResponse] = useState<{
@@ -121,6 +133,21 @@ export default function WalletPortfolio({ account }: { account: string }) {
                   )}
                 </span>
               </div>
+              {isBridgeCompatibleHolding(asset) && (
+                <Link
+                  className={styles.bridgeLink}
+                  href={bridgeDraftHref(asset)}
+                  prefetch={false}
+                  aria-label={`Bridge ${asset.code}${asset.issuer ? ` issued by ${asset.issuer}` : ""}`}
+                  onClick={() => {
+                    announceWalletBridgeDraft(asset);
+                    onNavigate?.();
+                  }}
+                >
+                  Bridge {asset.code}
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </Link>
+              )}
             </li>
           ))}
         </ul>
