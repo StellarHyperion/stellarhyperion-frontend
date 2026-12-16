@@ -1,5 +1,5 @@
 "use client";
-import { ApprovalDetails } from "./ApprovalDetails";
+import { ApprovalDetails, ApprovalPhaseStatus } from "./ApprovalDetails";
 import { CheckpointRecoveryInspector } from "./CheckpointRecoveryInspector";
 import { rememberLocalTransfer } from "../../lib/local-transfers";
 import { FeeUnavailableError } from "../../lib/relay-budget";
@@ -2599,6 +2599,7 @@ export function Bridge() {
               <button
                 type="button"
                 className={styles.primary}
+                aria-describedby="approval-phase-status"
                 disabled={
                   busy ||
                   laneRefreshing ||
@@ -2625,6 +2626,7 @@ export function Bridge() {
             </>
           }
         >
+          <ApprovalPhaseStatus busy={busy} phase={phase} />
           <div className={styles.reviewTotal}>
             <span>{message(reviewed.quote.conversion ? "reviewSendMaximum" : "reviewSend")}</span>
             <strong>
