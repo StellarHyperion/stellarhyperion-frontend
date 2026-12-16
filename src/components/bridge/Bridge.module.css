@@ -1112,7 +1112,7 @@
   margin-inline-end: 12px;
   min-height: 44px;
 }
-.recoveryInspector :is(summary, textarea):focus-visible {
+.recoveryInspector :is(summary, textarea, [role="region"]):focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: 3px;
 }
@@ -1130,4 +1130,21 @@
 }
 .recoveryVersion p {
   margin: 0;
+}
+.recoveryDiagnostics {
+  margin-block-start: 12px;
+  border-block-start: 1px solid var(--edge-color);
+  padding-block-start: 4px;
+}
+.recoveryDiagnosticsBody {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--edge-color);
+  border-radius: 12px;
+  background: var(--surface-page);
+}
+.recoveryDiagnosticsBody p {
+  margin-block: 0;
 }
