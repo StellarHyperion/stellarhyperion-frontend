@@ -89,6 +89,21 @@
   min-width: 0;
 }
 
+.emptyState {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  background: var(--surface-raised);
+  border: 1px dashed var(--edge-color);
+  border-radius: var(--radius-panel);
+  color: var(--text-secondary);
+}
+
+.emptyState p {
+  margin: 0;
+}
+
 .localReference {
   min-width: 0;
   display: grid;
