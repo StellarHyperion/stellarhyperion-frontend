@@ -641,6 +641,31 @@
   color: var(--text-primary);
   font-weight: 500;
 }
+.exactAmounts {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+.exactAmounts > div {
+  display: grid;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--edge-color);
+  font-size: 0.75rem;
+}
+.exactAmounts dt {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+.exactAmounts dd {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+  font-family: var(--face-mono);
+  font-size: 0.6875rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
 .error {
   font-size: 0.8125rem;
   line-height: 1.6;
