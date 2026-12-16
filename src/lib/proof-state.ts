@@ -14,7 +14,8 @@ export function deliveryProofState(
     !!record.destination.txHash &&
     !!record.destination.amount &&
     record.destination.decimals !== null &&
-    record.destination.decimals !== undefined
+    record.destination.decimals !== undefined &&
+    record.proofRevision?.status !== "invalidated"
   )
     return "delivered";
   return "unresolved";

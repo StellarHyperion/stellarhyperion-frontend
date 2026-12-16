@@ -1,5 +1,5 @@
 "use client";
-import { ApprovalDetails } from "./ApprovalDetails";
+import { ApprovalDetails, ApprovalPhaseStatus } from "./ApprovalDetails";
 import { CheckpointRecoveryInspector } from "./CheckpointRecoveryInspector";
 import { rememberLocalTransfer } from "../../lib/local-transfers";
 import { FeeUnavailableError } from "../../lib/relay-budget";
@@ -80,6 +80,7 @@ import {
 } from "../../contracts/assets";
 import { planMaxUsdcAmount, planMaxSourceAmount, XLM_MINIMUM_RESERVE } from "../../lib/max-planner";
 import { validateAmount } from "../../lib/amount-validation";
+import { normalizePastedAmount } from "../../lib/amount-paste";
 import {
   checkpointNetworkMatches,
   exportCheckpoint,
@@ -2097,6 +2098,18 @@ export function Bridge() {
               value={amount}
               placeholder="0.00"
               disabled={locked}
+              onPaste={(event) => {
+                const pasted = event.clipboardData.getData("text/plain");
+                event.preventDefault();
+                const normalized = normalizePastedAmount(pasted);
+                if (normalized === null) {
+                  setError("Paste one amount only. Embedded line breaks and multiple values are not accepted.");
+                  return;
+                }
+                setAmount(normalized);
+                invalidateQuote();
+                setError(null);
+              }}
               onChange={(event) => {
                 setAmount(event.target.value);
                 invalidateQuote();
@@ -2586,6 +2599,7 @@ export function Bridge() {
               <button
                 type="button"
                 className={styles.primary}
+                aria-describedby="approval-phase-status"
                 disabled={
                   busy ||
                   laneRefreshing ||
@@ -2612,6 +2626,7 @@ export function Bridge() {
             </>
           }
         >
+          <ApprovalPhaseStatus busy={busy} phase={phase} />
           <div className={styles.reviewTotal}>
             <span>{message(reviewed.quote.conversion ? "reviewSendMaximum" : "reviewSend")}</span>
             <strong>
