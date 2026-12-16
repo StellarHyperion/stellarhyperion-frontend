@@ -80,6 +80,7 @@ import {
 } from "../../contracts/assets";
 import { planMaxUsdcAmount, planMaxSourceAmount, XLM_MINIMUM_RESERVE } from "../../lib/max-planner";
 import { validateAmount } from "../../lib/amount-validation";
+import { balanceShortcutLabel, createBalanceShortcutContext } from "../../lib/balance-shortcuts";
 import { normalizePastedAmount } from "../../lib/amount-paste";
 import {
   checkpointNetworkMatches,
@@ -1456,7 +1457,14 @@ export function Bridge() {
           (quote?.bridge.route === 1 ? quote.bridge.relayGas : 0n)
         : (conservativeMax ?? spendableUnits ?? 0n)
       : 0n;
-  const quickAmountsOpen = showAmountShortcuts && quickAmountBase > 0n;
+  // Keep shortcut labels and values bound to the selected issuer-qualified asset.
+  // A balance left over from another selection must never power the visible controls.
+  const quickAmountContext = createBalanceShortcutContext(
+    source,
+    walletAsset?.id ?? null,
+    quickAmountBase,
+  );
+  const quickAmountsOpen = showAmountShortcuts && quickAmountContext !== null;
   const amountValidation = validateAmount(amount, translations);
   let recipientError: string | null = null;
   if (recipient.trim()) {
@@ -2103,7 +2111,9 @@ export function Bridge() {
                 event.preventDefault();
                 const normalized = normalizePastedAmount(pasted);
                 if (normalized === null) {
-                  setError("Paste one amount only. Embedded line breaks and multiple values are not accepted.");
+                  setError(
+                    "Paste one amount only. Embedded line breaks and multiple values are not accepted.",
+                  );
                   return;
                 }
                 setAmount(normalized);
@@ -2132,12 +2142,12 @@ export function Bridge() {
                 <span>{source.code}</span>
                 <ChevronDown size={15} aria-hidden="true" />
               </button>
-              {sourceBalance !== undefined && quickAmountBase > 0n ? (
+              {sourceBalance !== undefined && quickAmountContext !== null ? (
                 <>
                   <button
                     type="button"
                     className={`${styles.tokenBalance} ${styles.balanceTrigger}`}
-                    aria-label="Balance shortcuts"
+                    aria-label={quickAmountContext.triggerLabel}
                     aria-describedby="source-token-balance"
                     aria-expanded={quickAmountsOpen}
                     aria-controls="source-amount-shortcuts"
@@ -2154,20 +2164,25 @@ export function Bridge() {
                     <Wallet size={12} aria-hidden="true" />
                   </button>
                   <div
+                    key={`${quickAmountContext.assetId}:${quickAmountContext.spendableUnits}`}
                     id="source-amount-shortcuts"
                     className={styles.amountShortcuts}
                     role="group"
-                    aria-label="Use spendable balance"
+                    aria-label={quickAmountContext.groupLabel}
+                    data-asset-id={quickAmountContext.assetId}
+                    data-spendable-basis={quickAmountContext.spendableUnits.toString()}
                     hidden={!quickAmountsOpen}
                   >
                     {amountShortcuts.map((percentage) => {
-                      const units = (quickAmountBase * BigInt(percentage)) / 100n;
+                      const units = (quickAmountContext.spendableUnits * BigInt(percentage)) / 100n;
                       return (
                         <button
                           type="button"
                           key={percentage}
                           disabled={units === 0n}
+                          aria-label={balanceShortcutLabel(quickAmountContext, percentage)}
                           onClick={() => {
+                            if (liveReview.current.sourceId !== quickAmountContext.assetId) return;
                             setAmount(formatUnits(units, 7));
                             setShowAmountShortcuts(false);
                             invalidateQuote();
