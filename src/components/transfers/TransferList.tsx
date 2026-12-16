@@ -38,10 +38,8 @@ function getStageClass(stage: TransferLifecycleStage): string {
   }
 }
 
-export function TransferList({ transfers }: TransferListProps): ReactElement {
-  if (transfers.length === 0) {
-    return <div className={styles.emptyState}>No transfers matched the selected filters.</div>;
-  }
+export function TransferList({ transfers }: TransferListProps): ReactElement | null {
+  if (transfers.length === 0) return null;
 
   return (
     <div className={styles.transferList} role="feed" aria-label="Transfers list">
