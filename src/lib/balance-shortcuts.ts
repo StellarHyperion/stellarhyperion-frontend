@@ -39,10 +39,7 @@ export function createBalanceShortcutContext(
 }
 
 /** Gives each percentage control an accessible name tied to its exact basis. */
-export function balanceShortcutLabel(
-  context: BalanceShortcutContext,
-  percentage: number,
-): string {
+export function balanceShortcutLabel(context: BalanceShortcutContext, percentage: number): string {
   return percentage === 100
     ? `Use maximum spendable ${context.assetLabel} balance (${context.spendableBasis})`
     : `Use ${percentage}% of ${context.assetLabel} spendable balance (${context.spendableBasis})`;

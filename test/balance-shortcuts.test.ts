@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  balanceShortcutLabel,
-  createBalanceShortcutContext,
-} from "../src/lib/balance-shortcuts";
+import { balanceShortcutLabel, createBalanceShortcutContext } from "../src/lib/balance-shortcuts";
 
 const firstAsset = {
   id: "USD:GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
@@ -17,11 +14,7 @@ const secondAsset = {
 
 describe("balance shortcut context", () => {
   it("does not reuse the previous asset balance while a newly selected asset is loading", () => {
-    const staleBalance = createBalanceShortcutContext(
-      secondAsset,
-      firstAsset.id,
-      9_000_000n,
-    );
+    const staleBalance = createBalanceShortcutContext(secondAsset, firstAsset.id, 9_000_000n);
     const loadingBalance = createBalanceShortcutContext(secondAsset, null, 0n);
 
     expect(staleBalance).toBeNull();
