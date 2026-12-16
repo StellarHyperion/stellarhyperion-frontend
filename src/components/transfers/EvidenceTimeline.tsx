@@ -9,9 +9,9 @@ interface EvidenceTimelineProps {
 }
 
 function evidenceLink(stage: EvidenceStage): string {
-  if (stage.key === "source") return "View source proof";
-  if (stage.key === "destination") return "View destination proof";
-  return "View provider reference";
+  if (stage.key === "source") return "View confirmed source transaction";
+  if (stage.key === "destination") return "View candidate destination transaction (not verified)";
+  return "View candidate provider reference (not verified)";
 }
 
 export function EvidenceTimeline({ transfer }: EvidenceTimelineProps): ReactElement {
@@ -37,8 +37,9 @@ export function EvidenceTimeline({ transfer }: EvidenceTimelineProps): ReactElem
                       href={stage.href}
                       target="_blank"
                       rel="noopener noreferrer"
+                      data-evidence-link={stage.linkKind ?? "candidate"}
                     >
-                      {evidenceLink(stage)}
+                      {stage.linkLabel ?? evidenceLink(stage)}
                     </a>
                   </>
                 )}
