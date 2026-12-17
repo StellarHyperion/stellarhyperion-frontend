@@ -90,7 +90,8 @@ export function ApprovalPhaseStatus({
 }
 
 export function formatReviewTime(value: string | number | Date): string {
-  const time = value instanceof Date ? value.getTime() : typeof value === "number" ? value : Date.parse(value);
+  const time =
+    value instanceof Date ? value.getTime() : typeof value === "number" ? value : Date.parse(value);
   return Number.isFinite(time) ? new Date(time).toLocaleString() : String(value);
 }
 
