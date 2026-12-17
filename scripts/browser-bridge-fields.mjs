@@ -49,10 +49,7 @@ async function checkKeyboardViewport(page, field, error) {
     fieldState.visible,
     "the focused bridge field should scroll fully into the keyboard viewport",
   );
-  assert(
-    fieldState.scrollable,
-    "the bridge form should remain scrollable with the keyboard open",
-  );
+  assert(fieldState.scrollable, "the bridge form should remain scrollable with the keyboard open");
   await page.setViewportSize({ width: 390, height: 900 });
 }
 
