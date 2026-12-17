@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import type { Route } from "next";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   checkpointIdentity,
@@ -102,7 +103,13 @@ export function CheckpointRecoveryInspector({
       </section>
       <p id="recovery-import-help">{message("recoveryCompareHelp")}</p>
       {activityHref && (
-        <Link className={styles.transactionLink} href={activityHref}>
+        <Link
+          className={styles.transactionLink}
+          href={
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+            activityHref as Route
+          }
+        >
           View this record in Activity
         </Link>
       )}
@@ -215,7 +222,13 @@ export function CheckpointRecoveryInspector({
                     {(() => {
                       const href = recordCheckpoint ? recoveryActivityHref(recordCheckpoint) : null;
                       return href ? (
-                        <Link className={styles.transactionLink} href={href}>
+                        <Link
+                          className={styles.transactionLink}
+                          href={
+                            // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+                            href as Route
+                          }
+                        >
                           View record {index + 1} in Activity
                         </Link>
                       ) : null;
