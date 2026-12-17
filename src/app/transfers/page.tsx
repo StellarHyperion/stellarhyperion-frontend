@@ -165,6 +165,10 @@ function TransfersPageContent({ address }: { address?: string | null }) {
           ? "Transfers sent by your connected Stellar account."
           : "Recent transfers. Connect your wallet to see your own."}
       </p>
+      <p className={styles.claimNote}>
+        This history refreshes from indexed backend records. Open a transfer to follow its resumable
+        live activity stream; destination delivery is shown only when independently verified.
+      </p>
       {localReferences.length > 0 && (
         <section className={styles.indexerStatus} aria-label="Recent local source references">
           <h2>Recent local sends</h2>

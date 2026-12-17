@@ -219,8 +219,9 @@ export function TransferList({ transfers }: TransferListProps): ReactElement {
             <Link
               href={`/transfers/${encodeURIComponent(t.origin.txHash)}`}
               className={styles.inspectAction}
+              aria-label={`Inspect live activity and delivery evidence for transaction ${t.origin.txHash}`}
             >
-              inspect transfer details
+              inspect live activity and evidence
             </Link>
           </div>
         </article>
