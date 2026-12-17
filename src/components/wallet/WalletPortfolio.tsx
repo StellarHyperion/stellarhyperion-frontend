@@ -109,11 +109,16 @@ export default function WalletPortfolio({
             <li key={asset.id} className={styles.asset} data-asset-id={asset.id}>
               <div>
                 <strong>{asset.code}</strong>
-                <span title={asset.issuer ?? undefined}>
-                  {asset.issuer
-                    ? `${asset.issuer.slice(0, 6)}…${asset.issuer.slice(-4)}`
-                    : "Stellar"}
-                </span>
+                {asset.issuer ? (
+                  <details className={styles.issuerDisclosure}>
+                    <summary>
+                      Issuer: {asset.issuer.slice(0, 6)}…{asset.issuer.slice(-4)}
+                    </summary>
+                    <code>{asset.issuer}</code>
+                  </details>
+                ) : (
+                  <span>Stellar</span>
+                )}
               </div>
               <div>
                 <strong>
