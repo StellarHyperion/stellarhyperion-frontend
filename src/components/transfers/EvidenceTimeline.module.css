@@ -130,10 +130,18 @@
 }
 .references dd {
   margin: 0;
+  max-width: 100%;
   color: var(--text-primary);
   font-family: var(--face-mono);
   overflow-wrap: anywhere;
+  word-break: break-word;
   user-select: text;
+}
+@media print {
+  .references dd {
+    overflow-wrap: anywhere;
+    word-break: break-all;
+  }
 }
 .proofChecks {
   padding-inline-start: var(--space-4);
