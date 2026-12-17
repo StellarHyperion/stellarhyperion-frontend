@@ -1,4 +1,6 @@
 "use client";
+import Link from "next/link";
+import type { Route } from "next";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   checkpointIdentity,
@@ -14,6 +16,7 @@ import {
   type RecoveryAudit,
 } from "../../lib/checkpoint-reconciliation";
 import { recoveryDiagnosticReadings } from "../../lib/recovery-diagnostics";
+import { recoveryActivityHref } from "../../lib/recovery-activity";
 import { useMessages } from "../../lib/runtime-capabilities-context";
 import styles from "./Bridge.module.css";
 
@@ -46,6 +49,7 @@ export function CheckpointRecoveryInspector({
     sourceResult?.txHash === checkpoint.txHash ? sourceResult.status : null;
   const versionMetadata = describeRecoveryCheckpoint(checkpoint);
   const readings = activeAudit ? recoveryDiagnosticReadings(activeAudit, now) : null;
+  const activityHref = recoveryActivityHref(checkpoint);
   useEffect(() => {
     if (!activeAudit) return;
     const timer = setInterval(() => {
@@ -98,6 +102,17 @@ export function CheckpointRecoveryInspector({
         <p>{versionMetadata.readableFacts}</p>
       </section>
       <p id="recovery-import-help">{message("recoveryCompareHelp")}</p>
+      {activityHref && (
+        <Link
+          className={styles.transactionLink}
+          href={
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+            activityHref as Route
+          }
+        >
+          View this record in Activity
+        </Link>
+      )}
       {observedSourceStatus && (
         <div role="status">
           <p>
@@ -204,6 +219,20 @@ export function CheckpointRecoveryInspector({
                             ? message("recoverySourceConfirmedConversion")
                             : message("recoverySourceConfirmedBridge")}
                     </p>
+                    {(() => {
+                      const href = recordCheckpoint ? recoveryActivityHref(recordCheckpoint) : null;
+                      return href ? (
+                        <Link
+                          className={styles.transactionLink}
+                          href={
+                            // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+                            href as Route
+                          }
+                        >
+                          View record {index + 1} in Activity
+                        </Link>
+                      ) : null;
+                    })()}
                   </div>
                 );
               })}
