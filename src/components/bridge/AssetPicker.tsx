@@ -180,7 +180,7 @@ function readRecentAssets(): SourceAsset[] {
               id,
               code,
               issuer,
-              verification: "horizon-search",
+              verification: "local-history",
               trustline: "not-checked",
             };
     }

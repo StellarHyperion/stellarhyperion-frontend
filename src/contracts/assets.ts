@@ -92,6 +92,8 @@ export function issuerVerificationLabel(asset: SourceAsset): string {
     return asset.metadata?.stale
       ? "Cached issuer metadata is stale; verify before signing"
       : "Cached issuer metadata; verify before signing";
+  if (asset.verification === "local-history")
+    return "Identity from local picker history; verify before signing";
   if (asset.verification === "configured") return "Issuer matches the configured testnet asset";
   return "Issuer metadata supplied by Horizon; verify before signing";
 }
