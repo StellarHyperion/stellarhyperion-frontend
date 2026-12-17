@@ -1,5 +1,10 @@
 "use client";
-import { ApprovalDetails, ApprovalPhaseStatus, type ExactApprovalAmount } from "./ApprovalDetails";
+import {
+  ApprovalDetails,
+  ApprovalPhaseStatus,
+  approvalInputChangeSummary,
+  type ExactApprovalAmount,
+} from "./ApprovalDetails";
 import { CheckpointRecoveryInspector } from "./CheckpointRecoveryInspector";
 import { rememberLocalTransfer } from "../../lib/local-transfers";
 import { FeeUnavailableError } from "../../lib/relay-budget";
@@ -2037,7 +2042,17 @@ export function Bridge() {
       setReviewing(false);
       setReviewed(null);
       setReviewApproval(null);
-      setError("The reviewed transfer intent changed. Review the updated path before signing.");
+      const current = liveReview.current;
+      setError(
+        approvalInputChangeSummary(
+          {
+            recipient: reviewed.intent.recipient,
+            amount: formatUnits(reviewed.intent.amount, 7),
+          },
+          { recipient: current.recipient, amount: current.amount },
+        ) ??
+          "The reviewed transfer intent changed. Review the updated path before signing.",
+      );
       return;
     }
     const reviewedQuote = reviewed.quote;

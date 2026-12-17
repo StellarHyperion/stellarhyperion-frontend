@@ -65,6 +65,53 @@ export function shouldAnnounceApprovalPhase(previous: string | null, next: strin
   return previous !== next;
 }
 
+export interface ApprovalInputSnapshot {
+  readonly recipient: string;
+  readonly amount: string;
+}
+
+export interface ApprovalInputDifference {
+  readonly field: "recipient" | "amount";
+  readonly previous: string;
+  readonly current: string;
+}
+
+export function approvalInputDifferences(
+  previous: ApprovalInputSnapshot,
+  current: ApprovalInputSnapshot,
+): readonly ApprovalInputDifference[] {
+  const differences: ApprovalInputDifference[] = [];
+  if (previous.recipient !== current.recipient) {
+    differences.push({
+      field: "recipient",
+      previous: previous.recipient,
+      current: current.recipient,
+    });
+  }
+  if (previous.amount !== current.amount) {
+    differences.push({
+      field: "amount",
+      previous: previous.amount,
+      current: current.amount,
+    });
+  }
+  return differences;
+}
+
+export function approvalInputChangeSummary(
+  previous: ApprovalInputSnapshot,
+  current: ApprovalInputSnapshot,
+): string | null {
+  const differences = approvalInputDifferences(previous, current);
+  if (differences.length === 0) return null;
+
+  const details = differences.map((difference) => {
+    const label = difference.field === "recipient" ? "Recipient" : "Amount";
+    return `${label} changed from ${difference.previous || "(empty)"} to ${difference.current || "(empty)"}`;
+  });
+  return `The reviewed transfer inputs changed: ${details.join("; ")}. Review the updated details before signing.`;
+}
+
 /** A live status that only changes when the meaningful approval phase changes. */
 export function ApprovalPhaseStatus({
   busy,
