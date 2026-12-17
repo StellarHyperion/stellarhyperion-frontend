@@ -920,10 +920,16 @@ describe("wallet initialization race regression", () => {
     let finishOlder!: (address: string) => void;
     let finishNewer!: (address: string) => void;
     const olderAdapter = vi.fn(
-      () => new Promise<string>((resolve) => { finishOlder = resolve; }),
+      () =>
+        new Promise<string>((resolve) => {
+          finishOlder = resolve;
+        }),
     );
     const newerAdapter = vi.fn(
-      () => new Promise<string>((resolve) => { finishNewer = resolve; }),
+      () =>
+        new Promise<string>((resolve) => {
+          finishNewer = resolve;
+        }),
     );
     const tracker = createGenerationTracker();
     let activeWallet: { adapter: string; address: string } | null = null;
