@@ -1304,6 +1304,7 @@ export function Bridge() {
     intent: ReviewedIntentSnapshot;
     addTrustline: boolean;
     simulation: SimulatedOperation | null;
+    representationAcknowledged: boolean;
   } | null>(null);
   const [reserve, setReserve] = useState<TrustlineReservePreview | null>(null);
   const [reserveError, setReserveError] = useState<string | null>(null);
@@ -1646,6 +1647,7 @@ export function Bridge() {
     }
     if (
       !reviewed ||
+      !reviewed.representationAcknowledged ||
       !wallet.address ||
       busy ||
       checkpoint ||
@@ -2463,6 +2465,7 @@ export function Bridge() {
                 intent,
                 simulation,
                 addTrustline: needsTrustline,
+                representationAcknowledged: false,
               });
               setQuoteDiff(null);
               setReviewing(true);
@@ -2590,6 +2593,7 @@ export function Bridge() {
                   busy ||
                   laneRefreshing ||
                   !lane?.available ||
+                  !reviewed.representationAcknowledged ||
                   reviewedReserveInsufficient ||
                   (!!reviewed.quote.conversion && !reserve) ||
                   (!reviewed.quote.conversion &&
@@ -2637,6 +2641,46 @@ export function Bridge() {
             From Stellar Testnet to {destinationFor(reviewed.quote.bridge.destination).name} via{" "}
             {provider(reviewed.quote.bridge.route)}.
           </p>
+          <section className={styles.reviewNote} aria-label="Destination token identity">
+            <h3>Destination token you will receive</h3>
+            {reviewed.quote.bridge.destinationToken &&
+            reviewed.quote.bridge.destinationTokenDecimals ===
+              destinationDecimals(reviewed.quote.bridge.route) ? (
+              <>
+                <p>
+                  {reviewed.quote.bridge.route === 0
+                    ? "Circle CCTP native USDC"
+                    : "Axelar ITS USDC representation"}
+                  {" · "}
+                  {reviewed.quote.bridge.destinationTokenDecimals} decimals
+                </p>
+                <p className={styles.address}>
+                  Token contract: <code>{reviewed.quote.bridge.destinationToken}</code>
+                </p>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={reviewed.representationAcknowledged}
+                    onChange={(event) => {
+                      setReviewed((current) => {
+                        if (!current) return current;
+                        return {
+                          ...current,
+                          representationAcknowledged: event.currentTarget.checked,
+                        };
+                      });
+                    }}
+                  />
+                  I understand this transfer delivers the token at this address and precision.
+                  Stellar source confirmation does not mean destination delivery.
+                </label>
+              </>
+            ) : (
+              <p role="alert">
+                The destination token identity has not been verified. Review is blocked.
+              </p>
+            )}
+          </section>
           <p className={styles.address}>Recipient: {validateRecipient(recipient, destination)}</p>
           {reviewed.quote.source.issuer && reviewed.quote.source.id !== USDC.id && (
             <p className={styles.address}>Source issuer: {reviewed.quote.source.issuer}</p>
