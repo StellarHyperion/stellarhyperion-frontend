@@ -1,5 +1,4 @@
 import { formatUnits } from "@hyperion/protocol";
-import { useEffect, useRef, useState } from "react";
 import type { TransactionPhase } from "../../contracts/stellar";
 import type { WalletApprovalProvenance } from "../../wallets/stellar";
 import styles from "./Bridge.module.css";
@@ -71,22 +70,9 @@ export function ApprovalPhaseStatus({
   busy: boolean;
   phase: TransactionPhase | null;
 }) {
-  const lastAnnouncement = useRef<string | null>(null);
-  const [announcement, setAnnouncement] = useState(
-    "Review ready. Check the transfer details before approving.",
-  );
-
-  useEffect(() => {
-    if (!busy) {
-      lastAnnouncement.current = null;
-      setAnnouncement("Review ready. Check the transfer details before approving.");
-      return;
-    }
-    const next = approvalPhaseMessage(phase);
-    if (!shouldAnnounceApprovalPhase(lastAnnouncement.current, next)) return;
-    lastAnnouncement.current = next;
-    setAnnouncement(next);
-  }, [busy, phase]);
+  const announcement = busy
+    ? approvalPhaseMessage(phase)
+    : "Review ready. Check the transfer details before approving.";
 
   return (
     <p

@@ -25,14 +25,15 @@ describe("balance shortcut context", () => {
     const context = createBalanceShortcutContext(secondAsset, secondAsset.id, 2_500_000n);
 
     expect(context).not.toBeNull();
-    expect(context?.assetId).toBe(secondAsset.id);
-    expect(context?.spendableUnits).toBe(2_500_000n);
-    expect(context?.groupLabel).toContain(secondAsset.issuer);
-    expect(context?.triggerLabel).toContain(secondAsset.issuer);
-    expect(balanceShortcutLabel(context!, 25)).toBe(
+    if (context === null) throw new Error("Expected a balance shortcut context");
+    expect(context.assetId).toBe(secondAsset.id);
+    expect(context.spendableUnits).toBe(2_500_000n);
+    expect(context.groupLabel).toContain(secondAsset.issuer);
+    expect(context.triggerLabel).toContain(secondAsset.issuer);
+    expect(balanceShortcutLabel(context, 25)).toBe(
       `Use 25% of USD issued by ${secondAsset.issuer} spendable balance (0.25 USD)`,
     );
-    expect(balanceShortcutLabel(context!, 100)).toBe(
+    expect(balanceShortcutLabel(context, 100)).toBe(
       `Use maximum spendable USD issued by ${secondAsset.issuer} balance (0.25 USD)`,
     );
   });
