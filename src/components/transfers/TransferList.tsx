@@ -2,6 +2,7 @@
 import { buildTransferDetailHref, transferRowIdentity } from "../../lib/transfer-filters";
 import type { TransferFilters } from "../../api/backend";
 
+import type { Route } from "next";
 import Link from "next/link";
 import { type ReactElement } from "react";
 import { ExternalLink } from "lucide-react";
@@ -221,7 +222,9 @@ export function TransferList({ transfers, filters }: TransferListProps): ReactEl
               </span>
             </div>
             <Link
-              href={buildTransferDetailHref(encodeURIComponent(t.origin.txHash), filters ?? {})}
+              href={
+                buildTransferDetailHref(encodeURIComponent(t.origin.txHash), filters ?? {}) as Route
+              }
               className={styles.inspectAction}
             >
               inspect transfer details
