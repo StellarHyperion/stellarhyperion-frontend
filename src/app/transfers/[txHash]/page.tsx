@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { use, useEffect, useRef, useState } from "react";
 import { Column } from "../../../components/chrome";
 import { fetchTransferByTx, getRouteName, type FormattedTransfer } from "../../../api";
@@ -15,13 +16,16 @@ import { deliveryProofState } from "../../../lib/proof-state";
 import { EvidenceTimeline } from "../../../components/transfers/EvidenceTimeline";
 import { useVisibilityPoll } from "../../../lib/visibility-poll";
 import { ActivityRequestGuard } from "../../../lib/activity-request";
+import { readTransfersReturnHref } from "../../../lib/transfer-filters";
 import styles from "./page.module.css";
 export default function TransferDetailPage({ params }: { params: Promise<{ txHash: string }> }) {
   const { txHash } = use(params);
+  const searchParams = useSearchParams();
+  const backHref = readTransfersReturnHref(searchParams.toString());
   if (!/^[0-9a-f]{64}$/i.test(txHash))
     return (
       <Column>
-        <Link href="/transfers">Back to transfer history</Link>
+        <Link href={backHref}>Back to transfer history</Link>
         <h1 className="display">Invalid transaction hash</h1>
         <p role="alert">
           Enter a 64-character Stellar transaction hash. No chain or indexer lookup was made for
@@ -29,9 +33,9 @@ export default function TransferDetailPage({ params }: { params: Promise<{ txHas
         </p>
       </Column>
     );
-  return <TransferDetailContent key={txHash.toLowerCase()} txHash={txHash.toLowerCase()} />;
+  return <TransferDetailContent key={txHash.toLowerCase()} txHash={txHash.toLowerCase()} backHref={backHref} />;
 }
-function TransferDetailContent({ txHash }: { txHash: string }) {
+function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref: string }) {
   const [retry, setRetry] = useState(0);
   const [record, setRecord] = useState<FormattedTransfer | null>(null);
   const [origin, setOrigin] = useState<TransactionResult | null>(null);
@@ -90,7 +94,7 @@ function TransferDetailContent({ txHash }: { txHash: string }) {
 
   return (
     <Column>
-      <Link href="/transfers">Back to transfer history</Link>
+      <Link href={backHref}>Back to transfer history</Link>
       <h1 className="display">Transaction status</h1>
       <p className="mono" style={{ overflowWrap: "anywhere" }}>
         {txHash}
