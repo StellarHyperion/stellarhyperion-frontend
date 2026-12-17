@@ -1,5 +1,6 @@
 "use client";
 
+import { Eye, EyeOff, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { ArrowUpRight, Eye, EyeOff, RefreshCw } from "lucide-react";
 import { formatUnits } from "@hyperion/protocol";
@@ -15,6 +16,7 @@ import styles from "./WalletPortfolio.module.css";
 
 const hiddenValue = "••••••";
 
+export default function WalletPortfolio({ account }: { account: string }) {
 export default function WalletPortfolio({
   account,
   onNavigate,
