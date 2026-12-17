@@ -81,9 +81,9 @@ export function SkyScene() {
   }, []);
 
   return (
-    <div className={styles.scene} aria-hidden="true">
-      <canvas ref={canvas} className={styles.canvas} />
-      <svg ref={fallback} className={styles.fallback} focusable="false" />
+    <div className={styles.scene} aria-hidden="true" inert>
+      <canvas ref={canvas} className={styles.canvas} aria-hidden="true" />
+      <svg ref={fallback} className={styles.fallback} aria-hidden="true" focusable="false" />
     </div>
   );
 }
