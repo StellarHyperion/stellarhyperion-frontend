@@ -40,6 +40,27 @@
   border-color: var(--focus-color);
 }
 
+.filterPresets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.filterPresets a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--tap-target);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--edge-color);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.filterPresets a[aria-current="true"] {
+  border-color: var(--focus-color);
+}
+
 .filterControls {
   display: flex;
   flex-wrap: wrap;
