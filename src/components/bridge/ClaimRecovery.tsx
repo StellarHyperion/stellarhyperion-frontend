@@ -37,9 +37,35 @@ import { settlementPhaseMessage } from "../../lib/messages";
 import { useMessages, useTranslations } from "../../lib/runtime-capabilities-context";
 import { useStellarWallet } from "../../wallets";
 import type { WalletApprovalProvenance } from "../../wallets/stellar";
-import { ApprovalDetails } from "./ApprovalDetails";
+import { ApprovalDetails, type ExactApprovalAmount } from "./ApprovalDetails";
 import { CopyableAddress } from "./AssetPicker";
 import styles from "./Bridge.module.css";
+
+function claimApprovalAmounts(claims: readonly PendingClaim[]): ExactApprovalAmount[] {
+  const amounts: ExactApprovalAmount[] = [];
+  for (const claim of claims) {
+    const isUsdc = claim.token === TESTNET.token;
+    const decimals = isUsdc ? 7 : null;
+    const unit = isUsdc ? "USDC" : claim.token;
+    amounts.push({
+      label: `Claim ${claim.id.toString()} recorded entitlement`,
+      raw: claim.amount,
+      decimals,
+      unit,
+      kind: "estimate",
+    });
+    if (claim.custody.status === "verified" && claim.custody.routerBalance !== null) {
+      amounts.push({
+        label: `Claim ${claim.id.toString()} router token custody`,
+        raw: claim.custody.routerBalance,
+        decimals,
+        unit,
+        kind: "exact",
+      });
+    }
+  }
+  return amounts;
+}
 
 export function ClaimRecovery() {
   const message = useMessages();
@@ -483,7 +509,10 @@ export function ClaimRecovery() {
                     claim.eligibility.status !== "unknown" &&
                     claimApproval && (
                       <>
-                        <ApprovalDetails approval={claimApproval} />
+                        <ApprovalDetails
+                          approval={claimApproval}
+                          amounts={claimApprovalAmounts([claim])}
+                        />
                         <button
                           type="button"
                           disabled={
@@ -507,7 +536,10 @@ export function ClaimRecovery() {
             )}
             {claims.length > 1 && batchSupported === true && claimApproval && (
               <>
-                <ApprovalDetails approval={claimApproval} />
+                <ApprovalDetails
+                  approval={claimApproval}
+                  amounts={claimApprovalAmounts(claims.filter((claim) => !claim.settled))}
+                />
                 <button
                   type="button"
                   disabled={
