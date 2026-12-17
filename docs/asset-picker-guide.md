@@ -5,8 +5,9 @@ asset identifier. Read the row label and inspect the details before choosing an 
 
 The picker also keeps up to five recently selected public asset identities in this browser,
 scoped to the current Stellar network. It saves only the asset code and issuer, not balances or
-transfer data. **Clear history** removes only this picker history; it does not affect pending
-transfer checkpoints or recovery data.
+transfer data. A saved identity is not a fresh issuer verification; inspect the issuer before
+choosing it. **Clear history** removes only this picker history; it does not affect pending transfer
+checkpoints or recovery data.
 
 ## 1. Asset code and issuer
 

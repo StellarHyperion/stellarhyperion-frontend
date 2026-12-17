@@ -41,7 +41,12 @@ export interface SourceAsset {
   metadata?: PublicAssetMetadata;
 }
 export type AssetVerification =
-  "configured" | "wallet-trustline" | "horizon-search" | "horizon-path" | "cached-metadata";
+  | "configured"
+  | "wallet-trustline"
+  | "horizon-search"
+  | "horizon-path"
+  | "cached-metadata"
+  | "local-history";
 export type TrustlineState = "native" | "present" | "not-checked" | "frozen" | "unauthorized";
 export interface TrustlineReservePreview {
   readonly nativeBalance: bigint;
@@ -85,6 +90,8 @@ export function issuerVerificationLabel(asset: SourceAsset): string {
     return asset.metadata?.stale
       ? "Cached issuer metadata is stale; verify before signing"
       : "Cached issuer metadata; verify before signing";
+  if (asset.verification === "local-history")
+    return "Identity from local picker history; verify before signing";
   if (asset.verification === "configured") return "Issuer matches the configured testnet asset";
   return "Issuer metadata supplied by Horizon; verify before signing";
 }
