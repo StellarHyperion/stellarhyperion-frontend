@@ -102,7 +102,7 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
     <Column>
       <Link href={backHref}>Back to transfer history</Link>
       <h1 className="display">Transaction status</h1>
-      <p className="mono" style={{ overflowWrap: "anywhere" }}>
+      <p className="mono" style={{ overflowWrap: "anywhere", userSelect: "text" }}>
         {txHash}
       </p>
       {(loading || refreshing) && <p role="status">Checking fresh chain and indexer status...</p>}
