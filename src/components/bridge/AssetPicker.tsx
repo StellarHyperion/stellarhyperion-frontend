@@ -13,6 +13,7 @@ import {
   type SourceAsset,
 } from "../../contracts/assets";
 import { errorMessage } from "../../contracts";
+import { assetIdentityKey, canonicalAssetRows } from "../../lib/asset-rows";
 import styles from "./AssetPicker.module.css";
 import { Dialog } from "../common/Dialog";
 
@@ -137,14 +138,9 @@ export function SourceAssetPicker({
       ? remote.assets
       : []
     : defaults;
-  const assets = useMemo(() => {
-    const byIdentity = new Map<string, SourceAsset>();
-    for (const asset of rawAssets) {
-      const identity = `${asset.code}:${asset.issuer ?? "native"}`;
-      if (!byIdentity.has(identity)) byIdentity.set(identity, asset);
-    }
-    return [...byIdentity.values()];
-  }, [rawAssets]);
+  // Canonical rows keep one identity per code and issuer, in either arrival order of search
+  // results and wallet holdings. Balances annotate their own row and never create new rows.
+  const assets = useMemo(() => canonicalAssetRows(rawAssets, balances), [rawAssets, balances]);
   const visibleAssets = assets.slice(0, pageLimit);
   const hasMore = assets.length > pageLimit;
   const exhausted = !loading && !hasMore && assets.length > 0;
@@ -189,8 +185,7 @@ export function SourceAssetPicker({
         {!loading && assets.length === 0 && (
           <p>No matching assets. Try an exact token code or issuer.</p>
         )}
-        {visibleAssets.map((asset) => {
-          const walletAsset = balances.find((balance) => balance.id === asset.id);
+        {visibleAssets.map(({ asset, walletAsset }) => {
           const currentAsset = walletAsset ?? asset;
           const hasLiabilities =
             walletAsset?.sellingLiabilities && parseUnits(walletAsset.sellingLiabilities, 7) > 0n;
@@ -198,7 +193,7 @@ export function SourceAssetPicker({
           // liabilities, so its spendable figure is shown whenever it is known.
           const showSpendable = asset.id === XLM.id || hasLiabilities;
           return (
-            <div className={styles.assetChoice} key={asset.id}>
+            <div className={styles.assetChoice} key={assetIdentityKey(asset)}>
               <button
                 className={styles.option}
                 type="button"
