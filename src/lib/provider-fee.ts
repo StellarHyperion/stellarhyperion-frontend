@@ -5,14 +5,9 @@ export type ProviderFeeEstimate =
   | { status: "unavailable" };
 
 export function parseProviderFeeAmount(value: unknown): ProviderFeeEstimate {
-  const amount =
-    typeof value === "string"
-      ? value
-      : typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-        ? String(value)
-        : null;
-  if (amount === null || !/^\d+$/.test(amount)) return { status: "incomplete" };
-  const exactAmount = BigInt(amount);
+  if (typeof value !== "string" || !/^(?:\d+|0x[0-9a-f]+)$/i.test(value))
+    return { status: "incomplete" };
+  const exactAmount = BigInt(value);
   return exactAmount === 0n
     ? { status: "zero" }
     : { status: "available", amount: exactAmount };
@@ -20,7 +15,7 @@ export function parseProviderFeeAmount(value: unknown): ProviderFeeEstimate {
 
 export function parseAxelarFeeEstimate(value: string): ProviderFeeEstimate {
   const response = value.trim();
-  if (/^\d+$/.test(response)) return parseProviderFeeAmount(response);
+  if (/^(?:\d+|0x[0-9a-f]+)$/i.test(response)) return parseProviderFeeAmount(response);
   if (response === "null") return { status: "incomplete" };
   try {
     const parsed: unknown = JSON.parse(response);
@@ -30,6 +25,7 @@ export function parseAxelarFeeEstimate(value: string): ProviderFeeEstimate {
       Object.prototype.hasOwnProperty.call(parsed, "timestamp")
     )
       return { status: "unavailable" };
+    if (typeof parsed === "number") return { status: "incomplete" };
     return parseProviderFeeAmount(parsed);
   } catch {
     return { status: "incomplete" };
