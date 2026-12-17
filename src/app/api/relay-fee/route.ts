@@ -1,41 +1,38 @@
 import { fetchWithDeadline } from "../../../lib/provider-request";
 import { DESTINATIONS } from "../../../config/testnet";
 import { NextResponse } from "next/server";
-import { feeRouteCapabilityResponse } from "../../../lib/runtime-capabilities";
-import { feeObservation, relayBudget } from "../../../lib/relay-budget";
-import {
-  feeRequestGuard,
-  readFeeResponse,
-  validateFeeRequest,
-  providerFeeCooldown,
-} from "../../../lib/fee-request-guard";
-import { createSingleFlightCache } from "../../../lib/single-flight";
-import type { ProviderFeeQuote } from "../../../lib/fee-schema";
-import { validateProviderFee } from "../../../lib/fee-schema";
+import { parseAxelarFeeEstimate } from "../../../lib/provider-fee";
+import { relayBudget } from "../../../lib/relay-budget";
 // The fee API expects a method in the JSON body. Its /gmp/estimateITSFee path returns help text.
-const loadRelayFee = createSingleFlightCache<ProviderFeeQuote>(2_000);
-
-export function HEAD(): Response {
-  return feeRouteCapabilityResponse("relay");
-}
-
-export async function GET(request: Request) {
-  const relayDestination = DESTINATIONS.find(
-    (destination) =>
-      destination.axelarName === "ethereum-sepolia" && destination.routes.includes(1),
-  );
-  if (!relayDestination)
-    return NextResponse.json(
-      { error: "Relay gas pricing is unavailable. No transfer can be prepared." },
-      { status: 503, headers: { "Cache-Control": "no-store" } },
-    );
+export async function GET() {
   try {
-    validateFeeRequest(request, []);
-  } catch {
+    const response = await fetch("https://testnet.api.gmp.axelarscan.io", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        method: "estimateITSFee",
+        sourceChain: "stellar-2026-q1-2",
+        destinationChain: "ethereum-sepolia",
+        event: "InterchainTransfer",
+      }),
+      signal: AbortSignal.timeout(15_000),
+      cache: "no-store",
+    });
+    if (!response.ok) return unavailableResponse();
+    const estimate = parseAxelarFeeEstimate(await response.text());
+    if (estimate.status !== "available") return estimateResponse(estimate.status);
+    const value = estimate.amount;
     return NextResponse.json(
-      { error: "Choose a supported fee request.", code: "BAD_REQUEST" },
-      { status: 400, headers: { "Cache-Control": "no-store" } },
+      {
+        amount: String(relayBudget(value)),
+        estimatedAmount: String(value),
+        token: "XLM",
+        decimals: 7,
+      },
+      { headers: { "Cache-Control": "no-store" } },
     );
+  } catch {
+    return unavailableResponse();
   }
   const admission = feeRequestGuard.acquire();
   if ("retryAfter" in admission)
@@ -125,4 +122,24 @@ export async function GET(request: Request) {
   } finally {
     admission.release();
   }
+}
+
+function estimateResponse(status: "incomplete" | "zero") {
+  return NextResponse.json(
+    {
+      error: "Relay gas pricing is unavailable. No transfer can be prepared.",
+      diagnostics: { provider: "axelar", estimateStatus: status },
+    },
+    { status: 503, headers: { "Cache-Control": "no-store" } },
+  );
+}
+
+function unavailableResponse() {
+  return NextResponse.json(
+    {
+      error: "Relay gas pricing is unavailable. No transfer can be prepared.",
+      diagnostics: { provider: "axelar", estimateStatus: "unavailable" },
+    },
+    { status: 503, headers: { "Cache-Control": "no-store" } },
+  );
 }
