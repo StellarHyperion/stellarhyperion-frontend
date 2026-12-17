@@ -15,6 +15,14 @@ import styles from "./WalletPortfolio.module.css";
 
 const hiddenValue = "••••••";
 
+function formatRefreshedAt(timestamp: number): string {
+  return new Date(timestamp).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
 export default function WalletPortfolio({
   account,
   onNavigate,
@@ -24,22 +32,48 @@ export default function WalletPortfolio({
 }) {
   const [revision, setRevision] = useState(0);
   const [hidden, setHidden] = useBalancesHidden();
-  const [response, setResponse] = useState<{
-    revision: number;
+  const [state, setState] = useState<{
+    account: string;
+    resolvedRevision: number | null;
     data: WalletPortfolioData | null;
-  }>();
-  const pending = response?.revision !== revision;
-  const data = response?.data;
+    error: boolean;
+  }>({
+    account,
+    resolvedRevision: null,
+    data: null,
+    error: false,
+  });
+  const current = state.account === account ? state : null;
+  const pending = current?.resolvedRevision !== revision;
+  const data = current?.data ?? null;
+  const hasError = current?.error ?? false;
+  const hasValuation = Boolean(
+    data && (data.holdings.length === 0 || data.holdings.length > data.unpriced),
+  );
 
   useEffect(() => {
     const controller = new AbortController();
     void import("../../lib/wallet-portfolio")
       .then(({ readWalletPortfolio }) => readWalletPortfolio(account, controller.signal))
-      .then((data) => {
-        if (!controller.signal.aborted) setResponse({ revision, data });
+      .then((snapshot) => {
+        if (!controller.signal.aborted) {
+          setState({
+            account,
+            resolvedRevision: revision,
+            data: snapshot,
+            error: false,
+          });
+        }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setResponse({ revision, data: null });
+        if (!controller.signal.aborted) {
+          setState((prev) => ({
+            account,
+            resolvedRevision: revision,
+            data: prev.account === account ? prev.data : null,
+            error: true,
+          }));
+        }
       });
     return () => {
       controller.abort();
@@ -51,7 +85,7 @@ export default function WalletPortfolio({
       <div className={styles.totalRow}>
         <div>
           <p>{data?.unpriced ? "Priced holdings" : "Estimated total"}</p>
-          {data && (data.holdings.length === 0 || data.holdings.length > data.unpriced) ? (
+          {hasValuation && data ? (
             <strong>
               {hidden ? (
                 <span aria-label="Hidden balance">{hiddenValue}</span>
@@ -86,15 +120,36 @@ export default function WalletPortfolio({
             aria-label="Refresh wallet balances"
             disabled={pending}
             onClick={() => {
-              setRevision((current) => current + 1);
+              setRevision((currentRevision) => currentRevision + 1);
             }}
           >
             <RefreshCw size={16} aria-hidden="true" />
           </button>
         </div>
       </div>
+      {data && (
+        <p className={styles.metaNote}>
+          Last refreshed{" "}
+          <time dateTime={new Date(data.refreshedAt).toISOString()}>
+            {formatRefreshedAt(data.refreshedAt)}
+          </time>
+        </p>
+      )}
+      {data && (
+        <p className={styles.valuationNote}>
+          {hasValuation
+            ? "Totals are estimated in testnet USDC from available Stellar Testnet quotes as a common reference unit. This estimate is not a claim or guaranteed payout."
+            : "Testnet USDC valuation is unavailable because no Stellar Testnet quote is available for these holdings. Any estimated total is for reference only, not a claim or guaranteed payout."}
+        </p>
+      )}
       {pending && <p role="status">{data ? "Refreshing balances…" : "Loading balances…"}</p>}
-      {!pending && !data && <p role="status">Balances couldn’t be loaded. Refresh to try again.</p>}
+      {!pending && hasError && (
+        <p role="status">
+          {data
+            ? "Refresh failed. Showing last known balances."
+            : "Balances couldn’t be loaded. Refresh to try again."}
+        </p>
+      )}
       {hidden && <p role="status">Wallet balances are hidden on this device.</p>}
       {data?.unpriced ? (
         <p>

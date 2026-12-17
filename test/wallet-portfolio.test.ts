@@ -30,9 +30,11 @@ describe("testnet wallet portfolio", () => {
       "USDC",
       estimate,
       new AbortController().signal,
+      () => 1_700_000_000_000,
     );
     expect(data.valuedTotal).toBe(35_000_002n);
     expect(data.unpriced).toBe(2);
+    expect(data.refreshedAt).toBe(1_700_000_000_000);
     expect(data.holdings.map(({ asset }) => asset.id)).toEqual([
       "USDC",
       "native",
