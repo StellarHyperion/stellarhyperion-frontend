@@ -227,33 +227,37 @@
   align-items: center;
   gap: 8px;
 }
-.issuerDetails {
-  padding: 0 14px 6px;
-  color: var(--text-secondary);
-  font-size: 0.6875rem;
-}
-.issuerDetails summary {
-  min-block-size: var(--tap-target);
+.identityTrigger {
   display: flex;
   align-items: center;
-  cursor: pointer;
   width: fit-content;
+  min-block-size: var(--tap-target);
+  padding: 0 14px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.6875rem;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
 }
-.issuerDetails dl {
+.identityFields {
   display: grid;
   gap: 6px;
-  margin: 8px 0 0 48px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
 }
-.issuerDetails dl div {
+.identityFields > div {
   display: grid;
   gap: 2px;
 }
-.issuerDetails dt {
+.identityFields dt {
   font-family: var(--face-mono);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
-.issuerDetails dd {
+.identityFields dd {
   margin: 0;
   color: var(--text-primary);
   overflow-wrap: anywhere;

@@ -96,6 +96,11 @@ export function SourceAssetPicker({
   const [query, setQuery] = useState("");
   const [queryVersion, setQueryVersion] = useState(0);
   const [pageLimit, setPageLimit] = useState(25);
+  const [inspected, setInspected] = useState<{
+    asset: SourceAsset;
+    hasLiabilities: boolean;
+    showSpendable: boolean;
+  } | null>(null);
   const [remote, setRemote] = useState<{
     key: string;
     version: number;
@@ -223,61 +228,19 @@ export function SourceAssetPicker({
                   {selected.id === asset.id && <Check size={16} aria-hidden="true" />}
                 </span>
               </button>
-              <details className={styles.issuerDetails}>
-                <summary>
-                  {asset.issuer ? "Inspect issuer and trustline" : "Inspect asset identity"}
-                </summary>
-                <dl>
-                  <div>
-                    <dt>Issuer</dt>
-                    <dd>
-                      {currentAsset.issuer ? (
-                        <CopyableAddress value={currentAsset.issuer} label="asset issuer" />
-                      ) : (
-                        "None. This is native XLM."
-                      )}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Issuer source</dt>
-                    <dd>{issuerVerificationLabel(currentAsset)}</dd>
-                  </div>
-                  <div>
-                    <dt>Trustline</dt>
-                    <dd>{trustlineLabel(currentAsset)}</dd>
-                  </div>
-                  {walletAsset?.balance && (
-                    <div>
-                      <dt>Total balance</dt>
-                      <dd>{walletAsset.balance}</dd>
-                    </div>
-                  )}
-                  {hasLiabilities && walletAsset.sellingLiabilities && (
-                    <div>
-                      <dt>Held in open offers</dt>
-                      <dd>{walletAsset.sellingLiabilities}</dd>
-                    </div>
-                  )}
-                  {asset.id === XLM.id && (
-                    <div>
-                      <dt>Minimum reserve</dt>
-                      <dd>
-                        {walletAsset?.nativeMinimumReserve ??
-                          "Unavailable; reserve data could not be confirmed."}
-                      </dd>
-                    </div>
-                  )}
-                  {showSpendable && (
-                    <div>
-                      <dt>Spendable estimate</dt>
-                      <dd>
-                        {walletAsset?.available ??
-                          "Unavailable; current reserve and fee data could not be confirmed."}
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-              </details>
+              <button
+                className={styles.identityTrigger}
+                type="button"
+                onClick={() =>
+                  setInspected({
+                    asset: currentAsset,
+                    hasLiabilities: !!hasLiabilities,
+                    showSpendable,
+                  })
+                }
+              >
+                {asset.issuer ? "Inspect issuer and trustline" : "Inspect asset identity"}
+              </button>
             </div>
           );
         })}
@@ -297,6 +260,63 @@ export function SourceAssetPicker({
         Token symbols can repeat. Verify the issuer before choosing an asset. Testnet tokens have no
         cash value.
       </p>
+      {inspected && (
+        <Dialog
+          title={`Inspect ${inspected.asset.code} identity`}
+          onClose={() => setInspected(null)}
+        >
+          <dl className={styles.identityFields}>
+            <div>
+              <dt>Issuer</dt>
+              <dd>
+                {inspected.asset.issuer ? (
+                  <CopyableAddress value={inspected.asset.issuer} label="asset issuer" />
+                ) : (
+                  "None. This is native XLM."
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Issuer source</dt>
+              <dd>{issuerVerificationLabel(inspected.asset)}</dd>
+            </div>
+            <div>
+              <dt>Trustline</dt>
+              <dd>{trustlineLabel(inspected.asset)}</dd>
+            </div>
+            {inspected.asset.balance && (
+              <div>
+                <dt>Total balance</dt>
+                <dd>{inspected.asset.balance}</dd>
+              </div>
+            )}
+            {inspected.hasLiabilities && inspected.asset.sellingLiabilities && (
+              <div>
+                <dt>Held in open offers</dt>
+                <dd>{inspected.asset.sellingLiabilities}</dd>
+              </div>
+            )}
+            {inspected.asset.id === XLM.id && (
+              <div>
+                <dt>Minimum reserve</dt>
+                <dd>
+                  {inspected.asset.nativeMinimumReserve ??
+                    "Unavailable; reserve data could not be confirmed."}
+                </dd>
+              </div>
+            )}
+            {inspected.showSpendable && (
+              <div>
+                <dt>Spendable estimate</dt>
+                <dd>
+                  {inspected.asset.available ??
+                    "Unavailable; current reserve and fee data could not be confirmed."}
+                </dd>
+              </div>
+            )}
+          </dl>
+        </Dialog>
+      )}
     </Dialog>
   );
 }
