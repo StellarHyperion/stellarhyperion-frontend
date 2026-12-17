@@ -45,6 +45,32 @@
     var(--sky-base) url("/sky/sky.webp") center 42% / cover;
 }
 
+.control {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 14px;
+  inset-inline-end: var(--gutter);
+  padding: 7px 10px;
+  border: 1px solid color-mix(in srgb, var(--sky-text) 24%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sky-base) 78%, transparent);
+  color: var(--sky-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.control:hover {
+  border-color: color-mix(in srgb, var(--sky-text) 48%, transparent);
+  color: var(--sky-text);
+}
+
+.control:focus-visible {
+  outline: 2px solid var(--sky-text);
+  outline-offset: 3px;
+}
+
 .canvas {
   display: block;
   opacity: 0;
