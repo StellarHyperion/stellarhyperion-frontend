@@ -77,6 +77,7 @@ export function ClaimRecovery() {
   }, [wallet.address]);
   const [id, setId] = useState("");
   const [claims, setClaims] = useState<PendingClaim[]>([]);
+  const [reviewedAt, setReviewedAt] = useState<string | null>(null);
   const [batchSupported, setBatchSupported] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [noParkedClaims, setNoParkedClaims] = useState(false);
@@ -170,6 +171,7 @@ export function ClaimRecovery() {
         );
       saveClaimSettlementCheckpoint(null, saved);
       setClaims(refreshed);
+      setReviewedAt(new Date().toISOString());
       setResult({ txHash: saved.txHash, status: outcome.status });
     }
     return outcome;
@@ -196,6 +198,7 @@ export function ClaimRecovery() {
           account: wallet.address,
           network: TESTNET.networkPassphrase,
           operation: "claim-settlement",
+          ...(reviewedAt ? { reviewedAt } : {}),
         }
       : null;
   const lookup = async () => {
@@ -203,6 +206,7 @@ export function ClaimRecovery() {
     setError(null);
     setNoParkedClaims(false);
     setClaims([]);
+    setReviewedAt(null);
     setResult(null);
     try {
       const ids = id
@@ -210,6 +214,7 @@ export function ClaimRecovery() {
         .filter(Boolean)
         .map((value) => BigInt(value));
       setClaims(await getClaims(ids));
+      setReviewedAt(new Date().toISOString());
       setBatchSupported(ids.length > 1 ? await batchClaimSettlementSupport() : null);
     } catch (cause) {
       setError(errorMessage(cause));
@@ -222,6 +227,7 @@ export function ClaimRecovery() {
     setError(null);
     setNoParkedClaims(false);
     setClaims([]);
+    setReviewedAt(null);
     setResult(null);
     try {
       const response = await fetchClaims({
@@ -236,6 +242,7 @@ export function ClaimRecovery() {
         return;
       }
       setClaims(await getClaims(ids));
+      setReviewedAt(new Date().toISOString());
       setBatchSupported(ids.length > 1 ? await batchClaimSettlementSupport() : null);
     } catch (cause) {
       setError(errorMessage(cause));
@@ -440,6 +447,7 @@ export function ClaimRecovery() {
             setId(event.target.value);
             setNoParkedClaims(false);
             setClaims([]);
+            setReviewedAt(null);
             setBatchSupported(null);
           }}
           disabled={busy}
