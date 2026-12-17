@@ -92,6 +92,8 @@ Transfer history keeps destination token identity, precision and the actual paid
 
 The production alias is [stellarhyperion.vercel.app](https://stellarhyperion.vercel.app/), attached to the Vercel project `hyperion`. Set `NEXT_PUBLIC_HYPERION_API_URL=https://stellarhyperion-backend.vercel.app` in its production environment, then deploy from this repository with `vercel deploy --prod`. The app requires a Next.js server for its live bridge-fee API routes.
 
+`next.config.ts` uses the default Next.js server build output (`.next`), not `output: "standalone"` or static export. For a self-hosted server, build with `npm run build` and serve with `npm run start`. Run `node scripts/check-deployment-docs.mjs` after a local build to verify documented commands, expected public routes and host-specific exceptions against `.next` without making a deployment.
+
 The backend uses a server-side PostgreSQL connection and a scheduled indexer. Database credentials and signing keys must never be included in `NEXT_PUBLIC_` variables. The checked-in deployment is testnet only. See the backend README for the scheduled indexer, optional continuous container and database configuration.
 
 Vercel's installed Git integration publishes `main` after pushes. GitHub Actions runs quality checks; the legacy token-based deployment jobs were removed to avoid duplicate deployments and expired deployment credentials.
@@ -105,6 +107,8 @@ Asset discovery caches only public code, issuer, Stellar precision and deploymen
 `npm run check` runs formatting, interface rules, contrast checks, unit tests, lint, types and the production build. Start the app and run `npm run test:browser` for the assistive-technology audit of dialog names and focus, cancelled selections, issuer-specific assets, configured testnet lanes, and successful, failed, unresolved, and unknown-router recovery states. Run `npm run test:browser:bridge` for bridge field validation and narrow-viewport keyboard-resize coverage. Transaction-status and Horizon asset-search responses are deterministic; the audits do not connect or sign with a wallet. The assistive audit saves screenshots and semantic snapshots plus a regression report in the system temporary directory under `hyperion-browser-audit`; set `HYPERION_BROWSER_ARTIFACTS` to choose another output folder. Chromium must be installed with `npx playwright install chromium`.
 
 Set `HYPERION_BROWSER=firefox` to check Firefox, or `HYPERION_BROWSER_EXECUTABLE` to use a specific installed browser executable.
+
+For read-only checks against a deployed preview URL without signing, see [validating a public frontend preview without signing](docs/public-preview-validation.md).
 
 Live transaction tests require explicit opt-in and real named CLI wallets. `test/live-transfer.test.ts` retains the original ITS acceptance. `test/live-routes.test.ts` verifies conversion or CCTP through actual destination payment, preserving its proof file across interrupted runs. Normal tests skip both live suites.
 
