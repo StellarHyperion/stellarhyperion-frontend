@@ -22,14 +22,6 @@ import {
   validateTransferFilters,
   filterSupportError,
 } from "../../lib/transfer-filters";
-import {
-  ACTIVITY_FILTER_PRESETS,
-  applyActivityFilterPreset,
-  buildActivityFilterPresetHref,
-  findActivityFilterPreset,
-  readActivityFilterPreset,
-  type ActivityFilterPresetKey,
-} from "../../lib/transfer-filter-presets";
 
 export default function TransfersPage() {
   const { address } = useStellarWallet();
@@ -44,7 +36,6 @@ function TransfersPageContent({ address }: { address?: string | null }) {
   const [search, setSearch] = useState("");
   const [asset, setAsset] = useState("");
   const [deployment, setDeployment] = useState("");
-  const [preset, setPreset] = useState<ActivityFilterPresetKey | "">("");
   const [offset, setOffset] = useState(0);
   const [cursor, setCursor] = useState<string | null>(null);
   const [cursorHistory, setCursorHistory] = useState<(string | null)[]>([]);
@@ -62,36 +53,24 @@ function TransfersPageContent({ address }: { address?: string | null }) {
   const current = snapshot?.scope === scope ? snapshot : null;
   const response = current?.response ?? null;
   const reconciled = current?.reconciled ?? [];
-  const activePreset = preset ? findActivityFilterPreset(preset) : null;
   const validated = validateTransferFilters({ asset, deployment });
   const filterError =
     urlError ?? validated.error ?? filterSupportError(response?.transfers ?? [], validated.filters);
-  const identityTransfers = filterError
+  const transfers = filterError
     ? []
     : filterTransfers(response?.transfers ?? [], validated.filters);
-  const transfers = applyActivityFilterPreset(identityTransfers, activePreset);
-  const filtersActive = [
-    search.trim(),
-    validated.filters.asset,
-    validated.filters.deployment,
-    activePreset?.key,
-  ].some(Boolean);
+  const filtersActive = [search.trim(), validated.filters.asset, validated.filters.deployment].some(
+    Boolean,
+  );
   const error = current?.error ?? null;
   const requestGuard = useRef(new ActivityRequestGuard());
   useEffect(() => {
     const readUrl = () => {
       const result = readTransferFilters(window.location.search);
-      const presetResult = readActivityFilterPreset(window.location.search);
-      const presetFilters = presetResult.preset?.filters ?? {};
-      const merged = validateTransferFilters({
-        asset: result.filters.asset ?? presetFilters.asset ?? "",
-        deployment: result.filters.deployment ?? presetFilters.deployment ?? "",
-      });
       startTransition(() => {
-        setAsset(merged.filters.asset ?? "");
-        setDeployment(merged.filters.deployment ?? "");
-        setPreset(presetResult.preset?.key ?? "");
-        setUrlError(result.error ?? presetResult.error ?? merged.error);
+        setAsset(result.filters.asset ?? "");
+        setDeployment(result.filters.deployment ?? "");
+        setUrlError(result.error);
         setOffset(0);
         setCursor(null);
         setCursorHistory([]);
@@ -179,45 +158,13 @@ function TransfersPageContent({ address }: { address?: string | null }) {
     const query = params.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
   };
-  const selectPreset = (key: ActivityFilterPresetKey | null) => {
-    const next = key ? findActivityFilterPreset(key) : null;
-    const clearingPresetFilters =
-      !next &&
-      activePreset !== null &&
-      activePreset.filters.asset === asset &&
-      activePreset.filters.deployment === deployment;
-    const nextFilters = validateTransferFilters({
-      asset: next?.filters.asset ?? (clearingPresetFilters ? "" : asset),
-      deployment: next?.filters.deployment ?? (clearingPresetFilters ? "" : deployment),
-    });
-    if (nextFilters.error) return;
-    setPreset(next?.key ?? "");
-    setAsset(nextFilters.filters.asset ?? "");
-    setDeployment(nextFilters.filters.deployment ?? "");
-    setUrlError(null);
-    setOffset(0);
-    setCursor(null);
-    setCursorHistory([]);
-    const params = new URLSearchParams(window.location.search);
-    if (next) params.set("preset", next.key);
-    else params.delete("preset");
-    for (const field of ["asset", "deployment"] as const) {
-      const identity = nextFilters.filters[field];
-      if (identity) params.set(field, identity);
-      else params.delete(field);
-    }
-    const query = params.toString();
-    window.history.pushState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
-  };
   const clearFilters = () => {
     setAsset("");
     setDeployment("");
-    setPreset("");
     setUrlError(null);
     const params = new URLSearchParams(window.location.search);
     params.delete("asset");
     params.delete("deployment");
-    params.delete("preset");
     const query = params.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
   };
@@ -225,7 +172,6 @@ function TransfersPageContent({ address }: { address?: string | null }) {
     setSearch("");
     setAsset("");
     setDeployment("");
-    setPreset("");
     setUrlError(null);
     setOffset(0);
     setCursor(null);
@@ -233,7 +179,6 @@ function TransfersPageContent({ address }: { address?: string | null }) {
     const params = new URLSearchParams(window.location.search);
     params.delete("asset");
     params.delete("deployment");
-    params.delete("preset");
     const query = params.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
   };
@@ -295,33 +240,6 @@ function TransfersPageContent({ address }: { address?: string | null }) {
           setCursorHistory([]);
         }}
       />
-      <nav className={styles.filterPresets} aria-label="Activity filter presets">
-        {ACTIVITY_FILTER_PRESETS.map((item) => (
-          <Link
-            key={item.key}
-            href={buildActivityFilterPresetHref(item, validated.filters)}
-            aria-current={preset === item.key ? "true" : undefined}
-            onClick={(event) => {
-              event.preventDefault();
-              selectPreset(item.key);
-            }}
-          >
-            {item.label}
-          </Link>
-        ))}
-        {preset && (
-          <button
-            type="button"
-            className={styles.readAction}
-            onClick={() => {
-              selectPreset(null);
-            }}
-          >
-            All transfers
-          </button>
-        )}
-      </nav>
-      {activePreset && <p className={styles.claimNote}>{activePreset.description}</p>}
       <details open={asset || deployment || filterError ? true : undefined}>
         <summary>Advanced filters</summary>
         <div className={styles.identityFilters} role="group" aria-label="Transfer identity filters">

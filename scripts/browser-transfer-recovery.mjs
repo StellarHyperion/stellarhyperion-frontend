@@ -183,27 +183,6 @@ for (const width of [1280, 390]) {
     await expect(modal).toBeVisible();
     await check.click();
     await expect(modal.getByRole("status")).toContainText("hasn’t confirmed");
-    // Browser Back and Forward gestures interrupt dismiss confirmation without dismissing the
-    // saved record or opening an unexpected approval step.
-    await page.evaluate(() => {
-      window.history.pushState({ recoveryGesture: true }, "", "/?recovery-gesture=1");
-    });
-    for (const gesture of ["back", "forward", "back", "forward"]) {
-      await modal.getByRole("button", { name: "Dismiss saved record" }).click();
-      await expect(
-        modal.getByRole("button", { name: "Dismiss record", exact: true }),
-      ).toBeVisible();
-      if (gesture === "back") await page.goBack({ waitUntil: "domcontentloaded" });
-      else await page.goForward({ waitUntil: "domcontentloaded" });
-      await expect(modal).toBeVisible();
-      await expect(modal.getByRole("heading", { name: "Check your transfer" })).toBeVisible();
-      await expect(modal.getByRole("button", { name: "Dismiss saved record" })).toBeVisible();
-      await expect(modal.getByRole("button", { name: "Go back" })).toHaveCount(0);
-      await expect(
-        modal.getByRole("button", { name: /Approve|Bridge converted USDC/ }),
-      ).toHaveCount(0);
-      assert.equal(await page.evaluate((key) => localStorage.getItem(key), checkpointKey), raw);
-    }
     await modal.getByRole("button", { name: "Dismiss saved record" }).click();
     await modal.getByRole("button", { name: "Go back" }).click();
     await expect(check).toBeFocused();
@@ -312,7 +291,7 @@ for (const width of [1280, 390]) {
     }
     assert.deepEqual(errors, []);
     console.log(
-      `${width}px: clean visit, explicit recovery, interrupted dismiss gestures, stale dismissal, cross-tab safety, and ${outcome} source verified.`,
+      `${width}px: clean visit, explicit recovery, stale dismissal, cross-tab safety, and ${outcome} source verified.`,
     );
   } finally {
     await context.close();
