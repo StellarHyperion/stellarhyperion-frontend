@@ -41,7 +41,12 @@ export interface SourceAsset {
   metadata?: PublicAssetMetadata;
 }
 export type AssetVerification =
-  "configured" | "wallet-trustline" | "horizon-search" | "horizon-path" | "cached-metadata";
+  | "configured"
+  | "wallet-trustline"
+  | "horizon-search"
+  | "horizon-path"
+  | "cached-metadata"
+  | "local-history";
 export type TrustlineState = "native" | "present" | "not-checked" | "frozen" | "unauthorized";
 export interface TrustlineReservePreview {
   readonly nativeBalance: bigint;
@@ -81,6 +86,8 @@ export function isCanonicalUsdc(asset: SourceAsset): boolean {
 
 export function issuerVerificationLabel(asset: SourceAsset): string {
   if (!asset.issuer) return "Native Stellar asset; no issuer";
+  if (asset.verification === "local-history")
+    return "Previously selected public identity; verify before signing";
   if (asset.verification === "cached-metadata")
     return asset.metadata?.stale
       ? "Cached issuer metadata is stale; verify before signing"

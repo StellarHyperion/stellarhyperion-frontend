@@ -153,9 +153,9 @@
   letter-spacing: 0.04em;
   color: var(--text-secondary);
 }
-.recentSection {
+.assetSection {
   display: grid;
-  gap: 8px;
+  gap: 6px;
 }
 .recentHeading {
   display: flex;
@@ -163,43 +163,21 @@
   justify-content: space-between;
   gap: 8px;
 }
-.recentHeading h3 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.recentHeading .label {
   margin: 0;
-  font-size: 0.75rem;
-  font-weight: 600;
 }
-.recentHeading > button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+.recentHeading button {
   min-block-size: var(--tap-target);
   border: 0;
-  border-radius: 8px;
   padding: 4px 8px;
   background: transparent;
   color: var(--text-secondary);
-  cursor: pointer;
   font: inherit;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
+  cursor: pointer;
 }
-.recentHeading > button:hover {
-  background: var(--surface-panel);
+.recentHeading button:hover {
   color: var(--text-primary);
-}
-.recentList {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: 6px;
-  max-height: 22dvh;
-  overflow-y: auto;
-}
-.recentOption {
-  min-width: 0;
-  padding: 8px;
 }
 .assetChoice {
   display: grid;
