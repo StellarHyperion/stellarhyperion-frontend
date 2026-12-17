@@ -707,8 +707,14 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
       {pickerOpen && (
         <Dialog title="Connect a Stellar wallet" onClose={closePicker}>
           <p className={styles.note}>
-            Choose a wallet for Stellar Testnet. Your wallet keeps your keys and approves each
-            signature.
+            Choose a wallet for Stellar Testnet.{" "}
+            {mode === "connected"
+              ? "Your site is connected to a wallet. Closing this dialog only hides it; choose Disconnect in the wallet panel to end the site's connection."
+              : mode === "read-only"
+                ? "You are viewing an account in read-only mode. Closing this dialog leaves that view unchanged."
+                : "No wallet is connected. Closing this dialog before choosing one leaves the site disconnected."}{" "}
+            Your wallet keeps your keys and approves each signature. Your reconnect preference is
+            saved only in this browser; it is not sent to Hyperion.
           </p>
           <WalletReturnNotice notice={walletReturn} onDismiss={clearWalletReturn} />
           <div className={styles.wallets}>

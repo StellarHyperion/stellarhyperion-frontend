@@ -62,6 +62,11 @@ export function StellarWalletButton() {
               {wallet.isReadOnly ? "Exit inspection" : "Disconnect"}
             </button>
           </div>
+          <p className={styles.note}>
+            {wallet.isReadOnly
+              ? "This account is being viewed read-only. Closing this panel keeps the view available and does not change any wallet connection."
+              : "Closing this panel only hides it; the site stays connected to your wallet until you choose Disconnect."}
+          </p>
           <WalletReturnNotice notice={wallet.walletReturn} onDismiss={wallet.clearWalletReturn} />
           {wallet.isReadOnly && <p>Read-only inspection</p>}
           {wallet.reconciliationRequired && (
