@@ -401,76 +401,124 @@ function QuoteDetails({
   const breakdown = quoteBreakdown(quote);
 
   return (
-    <dl className={styles.summary}>
-      <div>
-        <dt>{message("sourceDebitLabel")}</dt>
-        <dd>{amountLabel(breakdown.actualSourceDebit, 7, "USDC", translations)}</dd>
-      </div>
-      <div>
-        <dt>{message("protocolFeeLabel")}</dt>
-        <dd>{amountLabel(breakdown.protocolFee, 7, "USDC", translations)}</dd>
-      </div>
-      {breakdown.retainedDust > 0n && (
+    <>
+      <dl className={styles.summary}>
         <div>
-          <dt>Stays in your wallet</dt>
-          <dd>{amountLabel(breakdown.retainedDust, 7, "USDC", translations)}</dd>
+          <dt>{message("sourceDebitLabel")}</dt>
+          <dd>{amountLabel(breakdown.actualSourceDebit, 7, "USDC", translations)}</dd>
         </div>
-      )}
-      <div>
-        <dt>{message(quote.route === 0 ? "circleEstimateLabel" : "axelarEstimateLabel")}</dt>
-        <dd>
-          {amountLabel(
-            quote.estimatedRelayGas ?? quote.relayGas,
-            7,
-            quote.route === 0 ? "USDC" : "XLM",
-            translations,
-          )}
-        </dd>
-      </div>
-      <div>
-        <dt>{message(quote.route === 0 ? "circleBudgetLabel" : "axelarBudgetLabel")}</dt>
-        <dd>{amountLabel(quote.relayGas, 7, quote.route === 0 ? "USDC" : "XLM", translations)}</dd>
-      </div>
-      {resourceFee !== undefined && (
         <div>
-          <dt>{message("resourceFeeLabel")}</dt>
-          <dd>{amountLabel(resourceFee, 7, "XLM", translations)}</dd>
+          <dt>{message("protocolFeeLabel")}</dt>
+          <dd>{amountLabel(breakdown.protocolFee, 7, "USDC", translations)}</dd>
         </div>
-      )}
-      {networkFee !== undefined && (
+        {breakdown.retainedDust > 0n && (
+          <div>
+            <dt>Stays in your wallet</dt>
+            <dd>{amountLabel(breakdown.retainedDust, 7, "USDC", translations)}</dd>
+          </div>
+        )}
         <div>
-          <dt>{message("networkFeeLabel")}</dt>
-          <dd>{amountLabel(networkFee, 7, "XLM", translations)}</dd>
+          <dt>{message(quote.route === 0 ? "circleEstimateLabel" : "axelarEstimateLabel")}</dt>
+          <dd>
+            {amountLabel(
+              quote.estimatedRelayGas ?? quote.relayGas,
+              7,
+              quote.route === 0 ? "USDC" : "XLM",
+              translations,
+            )}
+          </dd>
         </div>
-      )}
-      {simulating && (
         <div>
-          <dt>{message("resourceFeeLabel")}</dt>
-          <dd>Estimating simulation...</dd>
+          <dt>{message(quote.route === 0 ? "circleBudgetLabel" : "axelarBudgetLabel")}</dt>
+          <dd>
+            {amountLabel(quote.relayGas, 7, quote.route === 0 ? "USDC" : "XLM", translations)}
+          </dd>
         </div>
-      )}
-      {simulationError && (
+        {resourceFee !== undefined && (
+          <div>
+            <dt>{message("resourceFeeLabel")}</dt>
+            <dd>{amountLabel(resourceFee, 7, "XLM", translations)}</dd>
+          </div>
+        )}
+        {networkFee !== undefined && (
+          <div>
+            <dt>{message("networkFeeLabel")}</dt>
+            <dd>{amountLabel(networkFee, 7, "XLM", translations)}</dd>
+          </div>
+        )}
+        {simulating && (
+          <div>
+            <dt>{message("resourceFeeLabel")}</dt>
+            <dd>Estimating simulation...</dd>
+          </div>
+        )}
+        {simulationError && (
+          <div>
+            <dt>Simulation status</dt>
+            <dd>Simulation failed</dd>
+          </div>
+        )}
         <div>
-          <dt>Simulation status</dt>
-          <dd>Simulation failed</dd>
+          <dt>{message("receivedMinimumLabel")}</dt>
+          <dd>
+            {amountLabel(
+              quote.destinationAmount,
+              destinationDecimals(quote.route),
+              receiveSymbol(quote.route),
+              translations,
+            )}
+          </dd>
         </div>
-      )}
-      <div>
-        <dt>{message("receivedMinimumLabel")}</dt>
-        <dd>
-          {amountLabel(
-            quote.destinationAmount,
-            destinationDecimals(quote.route),
-            receiveSymbol(quote.route),
-            translations,
-          )}
-        </dd>
-      </div>
-      <div>
-        <dt>Refund disclosure</dt>
-        <dd>{quote.route === 0 ? "Provider-dependent" : "Provider-dependent; not guaranteed"}</dd>
-      </div>
-    </dl>
+        <div>
+          <dt>Refund disclosure</dt>
+          <dd>{quote.route === 0 ? "Provider-dependent" : "Provider-dependent; not guaranteed"}</dd>
+        </div>
+      </dl>
+      <details className={styles.routeDetails}>
+        <summary>
+          <span>Source and destination network-fee comparison</span>
+          <span>
+            Fee comparison <ChevronDown size={13} aria-hidden="true" />
+          </span>
+        </summary>
+        <dl className={styles.summary} aria-label="Source and destination network fees">
+          <div>
+            <dt>Source Stellar network fee</dt>
+            <dd>
+              {networkFee !== undefined
+                ? amountLabel(networkFee, 7, "XLM", translations)
+                : simulating
+                  ? "Simulation pending"
+                  : "Unknown; no verified simulation value"}
+            </dd>
+          </div>
+          <div>
+            <dt>Destination network fee</dt>
+            <dd>Unknown; no verified destination fee is available in this quote.</dd>
+          </div>
+          <div>
+            <dt>Source token debit</dt>
+            <dd>{amountLabel(breakdown.actualSourceDebit, 7, "USDC", translations)}</dd>
+          </div>
+          <div>
+            <dt>Provider relay budget (separate)</dt>
+            <dd>
+              {amountLabel(
+                quote.relayGas,
+                7,
+                quote.route === 0 ? "USDC" : "XLM",
+                translations,
+              )}
+            </dd>
+          </div>
+        </dl>
+        <p className={styles.reviewNote}>
+          The Stellar network fee is shown separately from the USDC source-token debit.
+          Destination network fees are not estimated or invented when verified data is unavailable.
+          Provider relay budgets are distinct from network fees.
+        </p>
+      </details>
+    </>
   );
 }
 
