@@ -1743,7 +1743,7 @@ export function Bridge() {
   }, [clearReview]);
   const preserveAmountSelection = useCallback(() => {
     const input = amountInput.current;
-    if (document.activeElement !== input || !input || input.selectionStart === null) return;
+    if (!input || document.activeElement !== input || input.selectionStart === null) return;
     amountSelection.current = {
       value: input.value,
       start: input.selectionStart,
