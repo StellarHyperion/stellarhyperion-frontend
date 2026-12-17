@@ -89,6 +89,17 @@
   font-size: 0.75rem;
 }
 
+.issuerDisclosure summary {
+  cursor: pointer;
+  font-size: 0.75rem;
+}
+
+.issuerDisclosure code {
+  display: block;
+  font-size: 0.7rem;
+  overflow-wrap: anywhere;
+}
+
 .activityRow {
   display: grid;
   gap: 4px;
