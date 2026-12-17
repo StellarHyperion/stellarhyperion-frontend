@@ -91,6 +91,8 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
   const [readOnlyError, setReadOnlyError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [inspectInput, setInspectInput] = useState("");
+  const [setupHelpOpen, setSetupHelpOpen] = useState(false);
+  const [mobileSetupHelp, setMobileSetupHelp] = useState(false);
   const [connectionFailure, setConnectionFailure] = useState<{
     wallet: StellarWalletId;
     guidance: WalletConnectionGuidance;
@@ -744,6 +746,41 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
               </div>
             ))}
           </div>
+          <button
+            type="button"
+            className={styles.setupHelpButton}
+            aria-expanded={setupHelpOpen}
+            aria-controls="wallet-setup-help"
+            onClick={() => {
+              if (!setupHelpOpen)
+                setMobileSetupHelp(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
+              setSetupHelpOpen(!setupHelpOpen);
+            }}
+          >
+            {setupHelpOpen ? "Hide wallet setup help" : "Need help setting up a wallet?"}
+          </button>
+          {setupHelpOpen && (
+            <section id="wallet-setup-help" className={styles.setupHelp} aria-label="Wallet setup help">
+              <p className={styles.note}>
+                {mobileSetupHelp
+                  ? "On a phone or tablet, check the wallet providers below for app and browser support. Return to this page in a compatible browser and choose a wallet, or try a desktop browser if needed."
+                  : "On a computer, install a supported wallet extension from its official site, or choose a wallet that opens in a popup. Return here and refresh the page if an extension was just installed."}
+              </p>
+              <p className={styles.note}>
+                Before connecting, make sure your wallet is set to Stellar Testnet. Viewing this
+                help or opening a resource does not request a connection or approve a transaction.
+              </p>
+              <ul className={styles.setupHelpLinks}>
+                {STELLAR_WALLETS.map((wallet) => (
+                  <li key={wallet.id}>
+                    <a href={wallet.url} target="_blank" rel="noopener noreferrer">
+                      {wallet.name} official website
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {connectionFailure && failedWallet && (
             <WalletConnectionRecovery
               guidance={connectionFailure.guidance}
