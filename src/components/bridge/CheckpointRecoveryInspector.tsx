@@ -13,7 +13,10 @@ import {
   retainRecoveryAudit,
   type RecoveryAudit,
 } from "../../lib/checkpoint-reconciliation";
-import { recoveryDiagnosticReadings } from "../../lib/recovery-diagnostics";
+import {
+  recoveryDiagnosticReadings,
+  recoveryLookupStatus,
+} from "../../lib/recovery-diagnostics";
 import { useMessages } from "../../lib/runtime-capabilities-context";
 import styles from "./Bridge.module.css";
 
@@ -29,6 +32,7 @@ export function CheckpointRecoveryInspector({
   const diagnosticsRegionId = useId();
   const [raw, setRaw] = useState("");
   const [audit, setAudit] = useState<{ identity: string; value: RecoveryAudit } | null>(null);
+  const [failedAttempt, setFailedAttempt] = useState<{ identity: string; at: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -42,19 +46,26 @@ export function CheckpointRecoveryInspector({
     [identity],
   );
   const activeAudit = audit?.identity === identity ? audit.value : null;
+  const activeFailedAttempt = failedAttempt?.identity === identity ? failedAttempt : null;
   const observedSourceStatus =
     sourceResult?.txHash === checkpoint.txHash ? sourceResult.status : null;
   const versionMetadata = describeRecoveryCheckpoint(checkpoint);
   const readings = activeAudit ? recoveryDiagnosticReadings(activeAudit, now) : null;
+  const lookupStatus = recoveryLookupStatus(
+    readings?.checkedAt ?? null,
+    activeFailedAttempt?.at ?? readings?.checkedAt ?? null,
+    Boolean(activeFailedAttempt),
+    now,
+  );
   useEffect(() => {
-    if (!activeAudit) return;
+    if (!activeAudit && !activeFailedAttempt) return;
     const timer = setInterval(() => {
       setNow(Date.now());
     }, 1_000);
     return () => {
       clearInterval(timer);
     };
-  }, [activeAudit]);
+  }, [activeAudit, activeFailedAttempt]);
   const check = async () => {
     if (request.current || !raw.trim()) return;
     const controller = new AbortController();
@@ -73,6 +84,7 @@ export function CheckpointRecoveryInspector({
       const result = await reconcileCheckpointImport(raw, checkpoint, controller.signal);
       if (!active()) return;
       setAudit({ identity, value: result });
+      setFailedAttempt(null);
       setNow(Date.now());
       try {
         await retainRecoveryAudit(result);
@@ -80,8 +92,11 @@ export function CheckpointRecoveryInspector({
         if (active()) setError(message("recoveryAuditSaveFailed"));
       }
     } catch (cause) {
-      if (active())
+      if (active()) {
+        setFailedAttempt({ identity, at: new Date().toISOString() });
+        setNow(Date.now());
         setError(cause instanceof Error ? cause.message : message("recoveryCompareFailed"));
+      }
     } finally {
       if (request.current === controller) {
         request.current = null;
@@ -123,6 +138,7 @@ export function CheckpointRecoveryInspector({
           setRaw(event.target.value);
           setChecking(false);
           setAudit(null);
+          setFailedAttempt(null);
           setError(null);
         }}
         rows={5}
@@ -162,9 +178,26 @@ export function CheckpointRecoveryInspector({
           aria-atomic="false"
           tabIndex={0}
           data-checked-at={readings?.checkedAt}
+          data-observation-state={lookupStatus.state}
+          data-failed-attempt-at={
+            lookupStatus.lastAttemptFailed ? (lookupStatus.lastAttemptAt ?? undefined) : undefined
+          }
         >
           {checking && <p role="status">{message("recoveryDiagnosticsUpdating")}</p>}
-          {!checking && !readings && <p>{message("recoveryDiagnosticsEmpty")}</p>}
+          {!checking && !readings && !activeFailedAttempt && (
+            <p>{message("recoveryDiagnosticsEmpty")}</p>
+          )}
+          {!readings && activeFailedAttempt && <p>{message("recoveryLastSuccessUnknown")}</p>}
+          {lookupStatus.lastAttemptFailed &&
+            lookupStatus.lastAttemptAt &&
+            lookupStatus.lastAttemptElapsed && (
+              <p data-failed-attempt={lookupStatus.lastAttemptAt}>
+                {message("recoveryFailedAttempt", {
+                  time: lookupStatus.lastAttemptAt,
+                  elapsed: lookupStatus.lastAttemptElapsed,
+                })}
+              </p>
+            )}
           {activeAudit && readings && (
             <>
               <p role="status">

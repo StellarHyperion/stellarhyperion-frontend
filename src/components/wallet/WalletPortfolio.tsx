@@ -14,6 +14,10 @@ import {
 import styles from "./WalletPortfolio.module.css";
 
 const hiddenValue = "••••••";
+const OFFLINE_ERROR_MESSAGE =
+  "Network unavailable while offline. Check your connection and retry.";
+const NETWORK_ERROR_MESSAGE =
+  "Network unavailable. Wallet balances couldn't be loaded.";
 
 export default function WalletPortfolio({
   account,
@@ -24,27 +28,77 @@ export default function WalletPortfolio({
 }) {
   const [revision, setRevision] = useState(0);
   const [hidden, setHidden] = useBalancesHidden();
+  const [offline, setOffline] = useState(
+    () => typeof navigator !== "undefined" && navigator.onLine === false,
+  );
   const [response, setResponse] = useState<{
+    account: string;
     revision: number;
     data: WalletPortfolioData | null;
+    error: string | null;
+    repeatFailure: boolean;
   }>();
-  const pending = response?.revision !== revision;
-  const data = response?.data;
+  const activeResponse = response?.account === account ? response : undefined;
+  const pending = activeResponse?.revision !== revision;
+  const data = activeResponse?.data ?? null;
+  const error = activeResponse?.error ?? null;
+  const repeatFailure = activeResponse?.repeatFailure ?? false;
+
+  useEffect(() => {
+    const syncNetworkState = () => {
+      setOffline(typeof navigator !== "undefined" && navigator.onLine === false);
+    };
+    window.addEventListener("online", syncNetworkState);
+    window.addEventListener("offline", syncNetworkState);
+    return () => {
+      window.removeEventListener("online", syncNetworkState);
+      window.removeEventListener("offline", syncNetworkState);
+    };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     void import("../../lib/wallet-portfolio")
       .then(({ readWalletPortfolio }) => readWalletPortfolio(account, controller.signal))
-      .then((data) => {
-        if (!controller.signal.aborted) setResponse({ revision, data });
+      .then((nextData) => {
+        if (!controller.signal.aborted) {
+          setResponse({
+            account,
+            revision,
+            data: nextData,
+            error: null,
+            repeatFailure: false,
+          });
+        }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setResponse({ revision, data: null });
+        if (!controller.signal.aborted) {
+          const message =
+            typeof navigator !== "undefined" && navigator.onLine === false
+              ? OFFLINE_ERROR_MESSAGE
+              : NETWORK_ERROR_MESSAGE;
+          setResponse((previous) => {
+            const sameAccount = previous?.account === account;
+            return {
+              account,
+              revision,
+              data: sameAccount ? previous.data : null,
+              error: message,
+              repeatFailure: sameAccount && previous.error === message,
+            };
+          });
+        }
       });
     return () => {
       controller.abort();
     };
   }, [account, revision]);
+
+  const retry = () => {
+    if (pending) return;
+    if (offline && error === OFFLINE_ERROR_MESSAGE) return;
+    setRevision((current) => current + 1);
+  };
 
   return (
     <div className={styles.holdings} aria-busy={pending} data-balances-hidden={hidden}>
@@ -85,16 +139,25 @@ export default function WalletPortfolio({
             className={styles.refresh}
             aria-label="Refresh wallet balances"
             disabled={pending}
-            onClick={() => {
-              setRevision((current) => current + 1);
-            }}
+            onClick={retry}
           >
             <RefreshCw size={16} aria-hidden="true" />
           </button>
         </div>
       </div>
-      {pending && <p role="status">{data ? "Refreshing balances…" : "Loading balances…"}</p>}
-      {!pending && !data && <p role="status">Balances couldn’t be loaded. Refresh to try again.</p>}
+      {pending && (
+        <p role={error ? undefined : "status"}>
+          {data ? "Refreshing balances…" : "Loading balances…"}
+        </p>
+      )}
+      {!pending && error && (
+        <div className={styles.activityError}>
+          <p role={repeatFailure ? undefined : "status"}>{error}</p>
+          <button type="button" onClick={retry}>
+            Retry
+          </button>
+        </div>
+      )}
       {hidden && <p role="status">Wallet balances are hidden on this device.</p>}
       {data?.unpriced ? (
         <p>
