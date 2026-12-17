@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { Copy, Check } from "lucide-react";
 import { formatUnits } from "@hyperion/protocol";
 import type { TransactionPhase } from "../../contracts/stellar";
 import type { WalletApprovalProvenance } from "../../wallets/stellar";
@@ -89,19 +90,123 @@ export function ApprovalPhaseStatus({
   );
 }
 
-export function formatReviewTime(value: string | number | Date): string {
-  const time =
-    value instanceof Date ? value.getTime() : typeof value === "number" ? value : Date.parse(value);
-  return Number.isFinite(time) ? new Date(time).toLocaleString() : String(value);
+/**
+ * A single copyable field in the public review report. Renders the value with a
+ * copy button; never copies the surrounding context or any wallet identifier.
+ */
+function CopyableReviewField({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      const clipboard = navigator.clipboard as Partial<Clipboard> | undefined;
+      if (!clipboard?.writeText) throw new Error("Clipboard access is unavailable.");
+      await clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => {
+        setCopied(false);
+      }, 1500);
+    } catch {
+      // Silently fail — the value is visible and selectable for manual copy.
+    }
+  };
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>
+        <span className={styles.transactionIdentityValue}>
+          <span className={styles.transactionHash}>{value}</span>
+          <button
+            type="button"
+            className={styles.copyHash}
+            aria-label={`Copy ${label}`}
+            onClick={() => void copy()}
+          >
+            {copied ? (
+              <Check size={13} aria-hidden="true" />
+            ) : (
+              <Copy size={13} aria-hidden="true" />
+            )}
+            <span>{copied ? "Copied" : "Copy"}</span>
+          </button>
+        </span>
+      </dd>
+    </div>
+  );
 }
 
-export function observationAge(observedAt: string, now: number | Date = Date.now()): string {
-  const nowMs = now instanceof Date ? now.getTime() : now;
-  const observed = Date.parse(observedAt);
-  if (!Number.isFinite(observed) || observed > nowMs) return "age unknown";
-  const seconds = Math.floor((nowMs - observed) / 1000);
-  if (seconds === 0) return "just observed";
-  return `${seconds} ${seconds === 1 ? "second" : "seconds"} old`;
+/**
+ * Returns the public review fields that may be shared for support — network,
+ * operation, asset identity, and quoted base units. Wallet account and recipient
+ * are always excluded: they are private identifiers, not public review inputs.
+ */
+export function publicReviewFields({
+  approval,
+  issuer,
+  amounts,
+}: {
+  approval: Pick<WalletApprovalProvenance, "network" | "operation">;
+  issuer?: string;
+  amounts?: readonly ExactApprovalAmount[];
+}): { label: string; value: string }[] {
+  const fields: { label: string; value: string }[] = [];
+  fields.push({ label: "Network", value: approval.network });
+  fields.push({
+    label: "Operation",
+    value: approval.operation === "claim-settlement" ? "Claim settlement" : approval.operation,
+  });
+  if (issuer) {
+    fields.push({ label: "Asset issuer", value: issuer });
+  }
+  if (amounts && amounts.length > 0) {
+    for (const entry of amounts) {
+      const kind = entry.kind ?? "exact";
+      // Estimates are display values, not approval inputs — exclude them from
+      // the public report to avoid misleading a support reader.
+      if (kind === "estimate") continue;
+      fields.push({
+        label: entry.label,
+        value: `${entry.raw.toString()} base units (${entry.unit})`,
+      });
+    }
+  }
+  return fields;
+}
+
+/**
+ * A read-only report of the public inputs for this wallet review. Intended for
+ * support: shows network, route/operation, asset identity, and quoted base units.
+ * Wallet account and recipient are intentionally absent. No envelope copy is
+ * provided; each field has its own copy action.
+ */
+export function ReviewInputsReport({
+  approval,
+  issuer,
+  amounts,
+}: {
+  approval: WalletApprovalProvenance;
+  issuer?: string;
+  amounts?: readonly ExactApprovalAmount[];
+}) {
+  const fields = publicReviewFields({
+    approval,
+    ...(issuer !== undefined ? { issuer } : {}),
+    ...(amounts !== undefined ? { amounts } : {}),
+  });
+  if (fields.length === 0) return null;
+  return (
+    <details className={styles.assetNote} aria-label="Public review inputs">
+      <summary>Public review inputs (for support)</summary>
+      <p className={styles.reviewNote}>
+        Network, operation, asset identity, and quoted base units for this review. Wallet account
+        and recipient are not shown here and are never included in a copy action.
+      </p>
+      <dl className={styles.exactAmounts}>
+        {fields.map((field) => (
+          <CopyableReviewField key={field.label} label={field.label} value={field.value} />
+        ))}
+      </dl>
+    </details>
+  );
 }
 
 export function ApprovalDetails({
@@ -135,7 +240,6 @@ export function ApprovalDetails({
     <>
       <details className={styles.assetNote}>
         <summary>Wallet approval details</summary>
-        <div>Account: {approval.account}</div>
         <div>Network: {approval.network}</div>
         <div>
           Operation:{" "}
@@ -181,6 +285,11 @@ export function ApprovalDetails({
           </dl>
         </details>
       )}
+      <ReviewInputsReport
+        approval={approval}
+        {...(issuer !== undefined ? { issuer } : {})}
+        {...(amounts !== undefined ? { amounts } : {})}
+      />
     </>
   );
 }
