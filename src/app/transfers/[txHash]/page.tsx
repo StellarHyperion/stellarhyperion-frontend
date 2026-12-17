@@ -3,7 +3,14 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { use, useEffect, useRef, useState } from "react";
 import { Column } from "../../../components/chrome";
-import { fetchTransferByTx, getRouteName, type FormattedTransfer } from "../../../api";
+import {
+  fetchTransferByTx,
+  getRouteName,
+  subscribeTransferActivity,
+  type FormattedTransfer,
+  type RailTransitionEvent,
+  type TransferActivityTransport,
+} from "../../../api";
 import { readTransaction, errorMessage, type TransactionResult } from "../../../contracts";
 import { STELLAR_DEPLOYMENT } from "../../../config/testnet";
 import { formatTokenAmount, formatTokenIdentity, getExplorerUrl } from "../../../lib/format";
@@ -49,6 +56,11 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
   const [indexerError, setIndexerError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [indexerFresh, setIndexerFresh] = useState(false);
+  const [activityTransport, setActivityTransport] =
+    useState<TransferActivityTransport>("connecting");
+  const [railActivity, setRailActivity] = useState<readonly RailTransitionEvent[]>([]);
+  const [activityError, setActivityError] = useState<string | null>(null);
+  const activityTransferId = record?.id;
   const requestGuard = useRef(new ActivityRequestGuard());
   useEffect(() => {
     const guard = requestGuard.current;
@@ -58,6 +70,29 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
       guard.invalidate();
     };
   }, [txHash]);
+  useEffect(() => {
+    if (!activityTransferId) return;
+    return subscribeTransferActivity(activityTransferId, {
+      onUpdate: (next) => {
+        if (next.origin.txHash.toLowerCase() !== txHash || next.id !== activityTransferId) return;
+        setRecord(next);
+        setIndexerError(null);
+        setIndexerFresh(true);
+        setActivityError(null);
+      },
+      onTransition: (transition) => {
+        setRailActivity((current) =>
+          current.some((item) => item.historyId === transition.historyId)
+            ? current
+            : [...current, transition].slice(-100),
+        );
+      },
+      onTransport: setActivityTransport,
+      onError: (cause) => {
+        setActivityError(cause.message);
+      },
+    });
+  }, [activityTransferId, txHash]);
   const refreshing = useVisibilityPoll(
     async (signal) => {
       setIndexerFresh(false);
@@ -75,7 +110,10 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
           .catch((cause: unknown) => {
             if (current()) setError(errorMessage(cause));
           }),
-        fetchTransferByTx(txHash, signal)
+        (record === null || activityTransport === "polling"
+          ? fetchTransferByTx(txHash, signal)
+          : Promise.resolve(record)
+        )
           .then((result) => {
             if (current()) {
               setRecord(result);
@@ -94,7 +132,7 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
     },
     5_000,
     60_000,
-    JSON.stringify([txHash, retry]),
+    JSON.stringify([txHash, retry, record?.id ?? null, activityTransport]),
     0,
   );
 
@@ -117,10 +155,115 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
         <p className="mono" style={{ overflowWrap: "anywhere", userSelect: "text" }}>
           {txHash}
         </p>
-        {(loading || refreshing) && <p role="status">Checking fresh chain and indexer status...</p>}
-        {error && (
-          <>
-            <p role="alert">Source lookup is unavailable: {error}</p>
+      )}
+      {record && (
+        <section className={styles.legPanel} aria-label="Indexed transfer status">
+          <h2>{getRouteName(record.route)}</h2>
+          <p role="status">Status: {getEvidenceAwareStage(record)}</p>
+          <p role="status">Delivery proof: {deliveryProofState(record, origin)}</p>
+          <section className={styles.activityTransport} aria-label="Live backend activity">
+            <h3>Live backend activity</h3>
+            <p role="status">
+              {activityTransport === "live"
+                ? "Connected to the backend activity stream."
+                : activityTransport === "reconnecting"
+                  ? "Stream disconnected. Reconnecting from the last backend cursor."
+                  : activityTransport === "resyncing"
+                    ? "Resynchronizing from the indexed transfer record."
+                    : activityTransport === "polling"
+                      ? "Live stream unavailable. Refreshing indexed activity by polling."
+                      : activityTransport === "complete"
+                        ? "Backend activity stream completed for this delivered transfer."
+                        : activityTransport === "not-found"
+                          ? "The backend no longer has this transfer record."
+                          : "Connecting to the backend activity stream."}
+            </p>
+            <p>
+              Source confirmation and destination delivery are separate. Rail transitions are
+              backend diagnostics; destination delivery appears only with indexed payment proof.
+            </p>
+            {activityError && <p role="status">Stream detail: {activityError}</p>}
+            {railActivity.length > 0 && (
+              <ol aria-label="Backend rail transition history">
+                {railActivity.map((item) => (
+                  <li key={item.historyId}>
+                    <time dateTime={item.observedAt}>
+                      {new Date(item.observedAt).toLocaleString()}
+                    </time>{" "}
+                    {item.oldStatus ?? "unknown"} to {item.newStatus ?? "unknown"}
+                    {item.reason ? ` · ${item.reason}` : ""}
+                    {item.evidenceReference ? ` · Reference ${item.evidenceReference}` : ""}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+          <EvidenceTimeline transfer={record} />
+          <p>
+            Sent from {record.origin.chain} to {record.destination.chain}
+          </p>
+          <p style={{ overflowWrap: "anywhere" }}>
+            Destination token:{" "}
+            {formatTokenIdentity(
+              record.destination.token,
+              record.destination.symbol,
+              record.destination.decimals,
+              record.destination.representation,
+            )}
+          </p>
+          <p>
+            Bridged before relay fees:{" "}
+            {formatTokenAmount(record.origin.netAmount, record.origin.decimals)}{" "}
+            {record.origin.symbol ?? "token"}. Fee:{" "}
+            {formatTokenAmount(record.origin.fee, record.origin.decimals)}{" "}
+            {record.origin.symbol ?? "token"}.
+          </p>
+          {hasVerifiedDestinationEvidence(record) && record.destination.amount && (
+            <p>
+              Actual received:{" "}
+              {formatTokenAmount(record.destination.amount, record.destination.decimals)}{" "}
+              {record.destination.symbol ?? "token"}. The source net and quote minimum are separate
+              values.
+            </p>
+          )}
+          <p style={{ overflowWrap: "anywhere" }}>Recipient: {record.destination.recipient}</p>
+          {record.proofRevision && record.proofRevision.status !== "valid" && (
+            <section aria-label="Proof revision notice">
+              <p role="status">
+                Destination evidence was {record.proofRevision.status}; this is a proof revision,
+                not a second source transfer.
+              </p>
+              {record.proofRevision.previousTxHash && (
+                <a
+                  href={getExplorerUrl(
+                    record.destination.chain,
+                    "tx",
+                    record.proofRevision.previousTxHash,
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Inspect original destination reference
+                </a>
+              )}
+              {record.proofRevision.replacementTxHash && (
+                <a
+                  href={getExplorerUrl(
+                    record.destination.chain,
+                    "tx",
+                    record.proofRevision.replacementTxHash,
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Inspect replacement destination reference
+                </a>
+              )}
+              {record.proofRevision.reason && <p>{record.proofRevision.reason}</p>}
+            </section>
+          )}
+          {record.rail?.railStatus && <p>Rail reports: {record.rail.railStatus}</p>}
+          {record.destination.txHash && (
             <a
               href={getExplorerUrl("stellar-testnet", "tx", txHash)}
               target="_blank"

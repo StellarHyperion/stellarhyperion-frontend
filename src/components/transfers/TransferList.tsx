@@ -226,8 +226,9 @@ export function TransferList({ transfers, filters }: TransferListProps): ReactEl
                 buildTransferDetailHref(encodeURIComponent(t.origin.txHash), filters ?? {}) as Route
               }
               className={styles.inspectAction}
+              aria-label={`Inspect live activity and delivery evidence for transaction ${t.origin.txHash}`}
             >
-              inspect transfer details
+              inspect live activity and evidence
             </Link>
           </div>
         </article>
