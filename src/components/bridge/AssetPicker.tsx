@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, Check, ChevronRight, Copy, Search } from "lucide-react";
 import { parseUnits } from "@hyperion/protocol";
 import { DESTINATIONS, type BridgeRoute, type DestinationKey } from "../../config/testnet";
@@ -96,6 +96,8 @@ export function SourceAssetPicker({
   onClose: () => void;
 }) {
   const latestRequest = useRef(0);
+  const listRef = useRef<HTMLDivElement>(null);
+  const focusedAssetIdentity = useRef<string | null>(null);
   const [query, setQuery] = useState("");
   const [queryVersion, setQueryVersion] = useState(0);
   const [pageLimit, setPageLimit] = useState(25);
@@ -148,6 +150,14 @@ export function SourceAssetPicker({
   const visibleAssets = assets.slice(0, pageLimit);
   const hasMore = assets.length > pageLimit;
   const exhausted = !loading && !hasMore && assets.length > 0;
+  useLayoutEffect(() => {
+    const identity = focusedAssetIdentity.current;
+    if (!identity) return;
+    const target = Array.from(
+      listRef.current?.querySelectorAll<HTMLButtonElement>("[data-asset-identity]") ?? [],
+    ).find((button) => button.dataset.assetIdentity === identity);
+    if (target && document.activeElement !== target) target.focus();
+  }, [visibleAssets]);
   return (
     <Dialog title="Choose a token" onClose={onClose}>
       <label className={styles.search}>
@@ -193,11 +203,16 @@ export function SourceAssetPicker({
           Choosing another token does not change its recovery record or start another conversion.
         </p>
       )}
-      <div className={styles.list} aria-busy={loading}>
-        {loading && (
-          <p className={styles.listStatus} aria-hidden="true">
-            Searching Stellar assets...
-          </p>
+      <div ref={listRef} className={styles.list} data-asset-list aria-busy={loading}>
+        <p className={styles.listStatus} role="status">
+          {loading
+            ? "Searching Stellar assets..."
+            : query.trim()
+              ? `${assets.length} matching assets for ${query.trim()}.`
+              : "Showing USDC, XLM and wallet assets."}
+        </p>
+        {remote?.key === query && remote.version === queryVersion && remote.error && (
+          <p role="alert">{remote.error}</p>
         )}
         <p className={styles.listStatus} role="status">
           {!loading && !settledRemote?.error
@@ -222,6 +237,15 @@ export function SourceAssetPicker({
               <button
                 className={styles.option}
                 type="button"
+                data-asset-identity={asset.id}
+                onFocus={() => {
+                  focusedAssetIdentity.current = asset.id;
+                }}
+                onBlur={(event) => {
+                  const list = event.currentTarget.closest("[data-asset-list]");
+                  if (!list?.contains(event.relatedTarget as Node | null))
+                    focusedAssetIdentity.current = null;
+                }}
                 onClick={() => {
                   onSelect(currentAsset);
                   onClose();
