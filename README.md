@@ -106,6 +106,8 @@ Asset discovery caches only public code, issuer, Stellar precision and deploymen
 
 Set `HYPERION_BROWSER=firefox` to check Firefox, or `HYPERION_BROWSER_EXECUTABLE` to use a specific installed browser executable.
 
+To track frontend test startup and runtime separately in CI without changing existing retry or failure behavior, wrap each phase with `node scripts/ci-timing-report.mjs --phase <install|build|browserStartup|scenario> --json <path> -- <command>`. The report records install, build, browser startup and scenario duration as separate informational metrics and appends a Markdown table when `GITHUB_STEP_SUMMARY` is set.
+
 Live transaction tests require explicit opt-in and real named CLI wallets. `test/live-transfer.test.ts` retains the original ITS acceptance. `test/live-routes.test.ts` verifies conversion or CCTP through actual destination payment, preserving its proof file across interrupted runs. Normal tests skip both live suites.
 
 The ITS suite keeps its default proof at `~/.hyperion-testnet-proofs/its-transfer.json` in a private directory owned by the current user. That stable path preserves recovery across reruns. Set `HYPERION_TESTNET_PROOF` to resume another saved proof. Proof files use owner-only permissions and remain available after interruption.
