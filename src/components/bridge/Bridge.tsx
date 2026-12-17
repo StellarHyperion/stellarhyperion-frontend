@@ -471,6 +471,48 @@ function QuoteDetails({
         <dd>{quote.route === 0 ? "Provider-dependent" : "Provider-dependent; not guaranteed"}</dd>
       </div>
     </dl>
+      <details className={styles.routeDetails}>
+        <summary>
+          <span>Source and destination network-fee comparison</span>
+          <span>Fee comparison <ChevronDown size={13} aria-hidden="true" /></span>
+        </summary>
+        <dl className={styles.summary} aria-label="Source and destination network fees">
+          <div>
+            <dt>Source Stellar network fee</dt>
+            <dd>
+              {networkFee !== undefined
+                ? amountLabel(networkFee, 7, "XLM", translations)
+                : simulating
+                  ? "Simulation pending"
+                  : "Unknown; no verified simulation value"}
+            </dd>
+          </div>
+          <div>
+            <dt>Destination network fee</dt>
+            <dd>Unknown; no verified destination fee is available in this quote.</dd>
+          </div>
+          <div>
+            <dt>Source token debit</dt>
+            <dd>{amountLabel(breakdown.actualSourceDebit, 7, "USDC", translations)}</dd>
+          </div>
+          <div>
+            <dt>Provider relay budget (separate)</dt>
+            <dd>
+              {amountLabel(
+                quote.relayGas,
+                7,
+                quote.route === 0 ? "USDC" : "XLM",
+                translations,
+              )}
+            </dd>
+          </div>
+        </dl>
+        <p className={styles.reviewNote}>
+          The Stellar network fee is shown separately from the USDC source-token debit.
+          Destination network fees are not estimated or invented when verified data is unavailable.
+          Provider relay budgets are distinct from network fees.
+        </p>
+      </details>
   );
 }
 
