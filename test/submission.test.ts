@@ -317,6 +317,8 @@ describe("Refreshed quote field-level diff", () => {
     route: 1 as 0 | 1,
     destination: "sepolia",
     adapter: "axelar-its",
+    destinationToken: "0x1111111111111111111111111111111111111111",
+    destinationTokenDecimals: 7,
     requestedAmount: 9007199254740993n,
     grossAmount: 9007199254740993n,
     fee: 1_000_000n,
@@ -391,6 +393,29 @@ describe("Refreshed quote field-level diff", () => {
     expect(route?.material).toBe(true);
     expect(diff.fields.some((field) => field.key === "adapter" && field.material)).toBe(true);
     expect(diff.materialWorsening).toBe(true);
+  });
+
+  it("treats same-symbol destination token address and precision changes as material", () => {
+    const differentAddress = compareQuotes(
+      reviewedQuote,
+      refreshedQuote({ destinationToken: "0x2222222222222222222222222222222222222222" }),
+    );
+    expect(differentAddress.fields.find((field) => field.key === "destinationToken")).toMatchObject(
+      {
+        direction: "changed",
+        material: true,
+      },
+    );
+    expect(differentAddress.materialWorsening).toBe(true);
+
+    const differentPrecision = compareQuotes(
+      reviewedQuote,
+      refreshedQuote({ destinationTokenDecimals: 6 }),
+    );
+    expect(
+      differentPrecision.fields.find((field) => field.key === "destinationTokenDecimals"),
+    ).toMatchObject({ direction: "changed", material: true });
+    expect(differentPrecision.materialWorsening).toBe(true);
   });
 
   it("keeps a new ledger informational and reports an unchanged quote as no diff", () => {
@@ -543,6 +568,8 @@ describe("Signed Stellar submission failure boundaries", () => {
       route: 0,
       adapter: TESTNET.router,
       destination: "sepolia",
+      destinationToken: "0x1111111111111111111111111111111111111111",
+      destinationTokenDecimals: 6,
       requestedAmount: 10000000n,
       grossAmount: 9999995n,
       fee: 30005n,
@@ -654,6 +681,8 @@ describe("Signed Stellar submission failure boundaries", () => {
       { destinationAmount: 946998n },
       { adapter: TESTNET.token },
       { destination: "base-sepolia" as const },
+      { destinationToken: "0x2222222222222222222222222222222222222222" },
+      { destinationTokenDecimals: 7 },
       { requestedAmount: 10000001n },
     ])
       expect(() => {
