@@ -104,6 +104,7 @@ export function CheckpointRecoveryInspector({
       <p id="recovery-import-help">{message("recoveryCompareHelp")}</p>
       {activityHref && (
         <Link className={styles.transactionLink} href={activityHref as Route}>
+        <Link className={styles.transactionLink} href={activityHref}>
           View this record in Activity
         </Link>
       )}
@@ -217,6 +218,7 @@ export function CheckpointRecoveryInspector({
                       const href = recordCheckpoint ? recoveryActivityHref(recordCheckpoint) : null;
                       return href ? (
                         <Link className={styles.transactionLink} href={href as Route}>
+                        <Link className={styles.transactionLink} href={href}>
                           View record {index + 1} in Activity
                         </Link>
                       ) : null;

@@ -744,6 +744,29 @@ function PendingTransferDialog({
   const recoveryOwner = JSON.stringify([checkpoint, wallet.address]);
   const ownerRef = useRef(recoveryOwner);
   const requestRef = useRef<AbortController | null>(null);
+  const navigationEpoch = useRef(0);
+  const confirmationEpoch = useRef<number | null>(null);
+  useEffect(() => {
+    const interrupt = () => {
+      navigationEpoch.current += 1;
+      confirmationEpoch.current = null;
+      requestRef.current?.abort();
+      requestRef.current = null;
+      setConfirmingCancel(false);
+      setChecking(false);
+      setReview(null);
+      setReviewedIntent(null);
+      setCardSimulation(null);
+      setCardSimError(null);
+      setCardDiff(null);
+    };
+    window.addEventListener("popstate", interrupt);
+    window.addEventListener("hashchange", interrupt);
+    return () => {
+      window.removeEventListener("popstate", interrupt);
+      window.removeEventListener("hashchange", interrupt);
+    };
+  }, []);
   useLayoutEffect(() => {
     ownerRef.current = recoveryOwner;
     requestRef.current?.abort();
@@ -809,10 +832,12 @@ function PendingTransferDialog({
     const controller = new AbortController();
     requestRef.current = controller;
     const owner = recoveryOwner;
+    const epoch = navigationEpoch.current;
     const active = () => {
       const saved = getTransferCheckpoint();
       return (
         !controller.signal.aborted &&
+        epoch === navigationEpoch.current &&
         ownerRef.current === owner &&
         saved !== null &&
         checkpointIdentity(saved) === checkpointIdentity(checkpoint) &&
@@ -936,10 +961,12 @@ function PendingTransferDialog({
     const controller = new AbortController();
     requestRef.current = controller;
     const owner = recoveryOwner;
+    const epoch = navigationEpoch.current;
     const active = () => {
       const saved = getTransferCheckpoint();
       return (
         !controller.signal.aborted &&
+        epoch === navigationEpoch.current &&
         ownerRef.current === owner &&
         saved !== null &&
         checkpointIdentity(saved) === checkpointIdentity(checkpoint) &&
@@ -1041,6 +1068,11 @@ function PendingTransferDialog({
   };
   const resetRecovered = async (dismiss = false) => {
     if (checking || busy || requestRef.current) return;
+    if (dismiss && confirmationEpoch.current !== navigationEpoch.current) {
+      confirmationEpoch.current = null;
+      setConfirmingCancel(false);
+      return;
+    }
     setChecking(true);
     setError(null);
     try {
@@ -1128,6 +1160,7 @@ function PendingTransferDialog({
               onClick={() => {
                 if (!confirmingCancel) {
                   setError(null);
+                  confirmationEpoch.current = navigationEpoch.current;
                   setConfirmingCancel(true);
                 } else if (canCancelBridge) void resetRecovered();
                 else void resetRecovered(true);
@@ -1158,8 +1191,10 @@ function PendingTransferDialog({
               onClick={() => {
                 if (busy) onStopWaiting?.();
                 else if (terminal) void resetRecovered();
-                else if (confirmingCancel) setConfirmingCancel(false);
-                else if (reconnect) void wallet.connect();
+                else if (confirmingCancel) {
+                  confirmationEpoch.current = null;
+                  setConfirmingCancel(false);
+                } else if (reconnect) void wallet.connect();
                 else void check();
               }}
             >
