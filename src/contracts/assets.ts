@@ -459,7 +459,7 @@ export async function accountAssets(account: string, signal?: AbortSignal): Prom
 /**
  * Sort order for the wallet-held asset list in the source asset picker.
  * - `"default"` preserves the order Horizon returns (the caller's ordering).
- * - `"alpha"` sorts by token code A→Z; ties break on `id` to keep a canonical identity.
+ * - `"alpha"` sorts by token code A to Z; ties break on `id` to keep a canonical identity.
  * - `"balance"` sorts by spendable balance descending; ties break on `id`.
  */
 export type WalletAssetSort = "default" | "alpha" | "balance";
@@ -469,10 +469,7 @@ export type WalletAssetSort = "default" | "alpha" | "balance";
  * XLM pinned entries are handled separately by the caller. Ties always resolve by `asset.id`
  * ascending so the result is deterministic regardless of the input order.
  */
-export function sortWalletAssets(
-  assets: SourceAsset[],
-  order: WalletAssetSort,
-): SourceAsset[] {
+export function sortWalletAssets(assets: SourceAsset[], order: WalletAssetSort): SourceAsset[] {
   if (order === "default") return [...assets];
   return [...assets].sort((a, b) => {
     if (order === "alpha") {

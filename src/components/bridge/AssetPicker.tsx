@@ -130,7 +130,10 @@ export function SourceAssetPicker({
   const defaults = [
     USDC,
     XLM,
-    ...sortWalletAssets(balances.filter((a) => a.id !== USDC.id && a.id !== XLM.id), sortOrder),
+    ...sortWalletAssets(
+      balances.filter((a) => a.id !== USDC.id && a.id !== XLM.id),
+      sortOrder,
+    ),
     ...balances.filter((a) => a.id === USDC.id || a.id === XLM.id),
   ].filter((asset, index, all) => all.findIndex((other) => other.id === asset.id) === index);
   const rawAssets = query.trim()
@@ -173,9 +176,11 @@ export function SourceAssetPicker({
               type="button"
               className={styles.sortOption}
               aria-pressed={sortOrder === order}
-              onClick={() => { setSortOrder(order); }}
+              onClick={() => {
+                setSortOrder(order);
+              }}
             >
-              {order === "default" ? "Default" : order === "alpha" ? "A–Z" : "Balance"}
+              {order === "default" ? "Default" : order === "alpha" ? "A-Z" : "Balance"}
             </button>
           ))}
         </div>

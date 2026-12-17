@@ -2,11 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Keypair } from "@stellar/stellar-sdk";
 import { sortWalletAssets, USDC, XLM, type SourceAsset } from "../src/contracts/assets";
 
-function held(
-  code: string,
-  available: string,
-  issuer = Keypair.random().publicKey(),
-): SourceAsset {
+function held(code: string, available: string, issuer = Keypair.random().publicKey()): SourceAsset {
   return {
     id: `${code}:${issuer}`,
     code,
@@ -127,11 +123,14 @@ describe("sortWalletAssets", () => {
     const assets = [D, B, A, C];
     const permutations: SourceAsset[][] = [];
     function permute(arr: SourceAsset[], start = 0) {
-      if (start === arr.length) { permutations.push([...arr]); return; }
+      if (start === arr.length) {
+        permutations.push([...arr]);
+        return;
+      }
       for (let i = start; i < arr.length; i++) {
-        [arr[start], arr[i]] = [arr[i]!, arr[start]!];
+        arr.splice(start, 0, ...arr.splice(i, 1));
         permute(arr, start + 1);
-        [arr[start], arr[i]] = [arr[i]!, arr[start]!];
+        arr.splice(i, 0, ...arr.splice(start, 1));
       }
     }
     permute([...assets]);
@@ -144,11 +143,14 @@ describe("sortWalletAssets", () => {
     const assets = [D, B, A, C];
     const permutations: SourceAsset[][] = [];
     function permute(arr: SourceAsset[], start = 0) {
-      if (start === arr.length) { permutations.push([...arr]); return; }
+      if (start === arr.length) {
+        permutations.push([...arr]);
+        return;
+      }
       for (let i = start; i < arr.length; i++) {
-        [arr[start], arr[i]] = [arr[i]!, arr[start]!];
+        arr.splice(start, 0, ...arr.splice(i, 1));
         permute(arr, start + 1);
-        [arr[start], arr[i]] = [arr[i]!, arr[start]!];
+        arr.splice(i, 0, ...arr.splice(start, 1));
       }
     }
     permute([...assets]);
