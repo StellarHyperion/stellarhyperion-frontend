@@ -261,13 +261,19 @@ export function SourceAssetPicker({
                   {asset.id === XLM.id && (
                     <div>
                       <dt>Minimum reserve</dt>
-                      <dd>{walletAsset?.nativeMinimumReserve ?? "Unavailable; reserve data could not be confirmed."}</dd>
+                      <dd>
+                        {walletAsset?.nativeMinimumReserve ??
+                          "Unavailable; reserve data could not be confirmed."}
+                      </dd>
                     </div>
                   )}
                   {showSpendable && (
                     <div>
                       <dt>Spendable estimate</dt>
-                      <dd>{walletAsset?.available ?? "Unavailable; current reserve and fee data could not be confirmed."}</dd>
+                      <dd>
+                        {walletAsset?.available ??
+                          "Unavailable; current reserve and fee data could not be confirmed."}
+                      </dd>
                     </div>
                   )}
                 </dl>

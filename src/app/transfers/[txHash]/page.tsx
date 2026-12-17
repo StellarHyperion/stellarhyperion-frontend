@@ -33,7 +33,13 @@ export default function TransferDetailPage({ params }: { params: Promise<{ txHas
         </p>
       </Column>
     );
-  return <TransferDetailContent key={txHash.toLowerCase()} txHash={txHash.toLowerCase()} backHref={backHref} />;
+  return (
+    <TransferDetailContent
+      key={txHash.toLowerCase()}
+      txHash={txHash.toLowerCase()}
+      backHref={backHref}
+    />
+  );
 }
 function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref: string }) {
   const [retry, setRetry] = useState(0);
