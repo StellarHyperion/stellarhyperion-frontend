@@ -21,6 +21,7 @@ import {
   readTransferFilters,
   validateTransferFilters,
   filterSupportError,
+  collectDeploymentOptions,
 } from "../../lib/transfer-filters";
 
 export default function TransfersPage() {
@@ -36,6 +37,7 @@ function TransfersPageContent({ address }: { address?: string | null }) {
   const [search, setSearch] = useState("");
   const [asset, setAsset] = useState("");
   const [deployment, setDeployment] = useState("");
+  const [groupByDay, setGroupByDay] = useState(false);
   const [offset, setOffset] = useState(0);
   const [cursor, setCursor] = useState<string | null>(null);
   const [cursorHistory, setCursorHistory] = useState<(string | null)[]>([]);
@@ -54,6 +56,7 @@ function TransfersPageContent({ address }: { address?: string | null }) {
   const response = current?.response ?? null;
   const reconciled = current?.reconciled ?? [];
   const validated = validateTransferFilters({ asset, deployment });
+  const deploymentOptions = collectDeploymentOptions(response?.transfers ?? []);
   const filterError =
     urlError ?? validated.error ?? filterSupportError(response?.transfers ?? [], validated.filters);
   const transfers = filterError
@@ -267,6 +270,30 @@ function TransfersPageContent({ address }: { address?: string | null }) {
               }}
             />
           </label>
+          {deploymentOptions.length > 0 && (
+            <label>
+              Choose observed deployment
+              <select
+                className={styles.searchInput}
+                aria-label="Choose observed deployment"
+                value={
+                  deploymentOptions.some((option) => option.value === validated.filters.deployment)
+                    ? (validated.filters.deployment ?? "")
+                    : ""
+                }
+                onChange={(event) => {
+                  updateFilter("deployment", event.target.value);
+                }}
+              >
+                <option value="">All deployments on this page</option>
+                {deploymentOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.optionLabel}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
         <p className={styles.claimNote}>These filters apply to the current page only.</p>
         {(asset || deployment || filterError) && (
@@ -311,8 +338,18 @@ function TransfersPageContent({ address }: { address?: string | null }) {
       {refreshing && transfers.length > 0 && (
         <p role="status">Refreshing indexed history before changing pages...</p>
       )}
+      <label className={styles.groupToggle}>
+        <input
+          type="checkbox"
+          checked={groupByDay}
+          onChange={(event) => {
+            setGroupByDay(event.target.checked);
+          }}
+        />
+        <span>Group by observed day</span>
+      </label>
       {view.kind === "content" && (
-        <TransferList transfers={transfers} filters={validated.filters} />
+        <TransferList transfers={transfers} filters={validated.filters} groupByDay={groupByDay} />
       )}
       <div className={styles.filterControls}>
         <button

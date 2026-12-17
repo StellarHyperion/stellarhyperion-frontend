@@ -117,3 +117,13 @@
   font-family: var(--face-mono);
   font-size: var(--type-mono-sm-size);
 }
+.groupToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--tap-target);
+  font-family: var(--face-mono);
+  font-size: var(--type-mono-sm-size);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
