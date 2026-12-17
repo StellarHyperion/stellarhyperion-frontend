@@ -31,6 +31,7 @@
     "test:browser": "node scripts/browser-smoke.mjs",
     "test:browser:bridge": "node scripts/browser-bridge-fields.mjs",
     "test:browser:faults": "node scripts/browser-fault-harness.mjs",
+    "test:browser:sky": "node scripts/browser-sky.mjs",
     "test:browser:assistive": "node scripts/browser-assistive-audit.mjs",
     "test:browser:deployment": "node scripts/browser-deployment-revision.mjs",
     "test:browser:firefox": "HYPERION_BROWSER=firefox node scripts/browser-smoke.mjs",
