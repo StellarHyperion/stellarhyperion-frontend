@@ -3,6 +3,11 @@
 The source picker lists assets on **Stellar Testnet**. It does not treat a ticker as a unique
 asset identifier. Read the row label and inspect the details before choosing an asset.
 
+The picker also keeps up to five recently selected public asset identities in this browser,
+scoped to the current Stellar network. It saves only the asset code and issuer, not balances or
+transfer data. **Clear history** removes only this picker history; it does not affect pending
+transfer checkpoints or recovery data.
+
 ## 1. Asset code and issuer
 
 - **Asset code** is the ticker or code, such as `USDC` or `TST`.
