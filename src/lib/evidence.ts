@@ -10,6 +10,8 @@ export interface EvidenceStage {
   readonly status: EvidenceStageStatus;
   readonly detail: string;
   readonly href?: string;
+  readonly linkKind?: "verified" | "candidate";
+  readonly linkLabel?: string;
   readonly observedAt?: string | null;
 }
 
@@ -51,6 +53,13 @@ export function hasVerifiedDestinationEvidence(transfer: FormattedTransfer): boo
   );
 }
 
+/** Wording for a destination transaction link. Verified wording needs matching evidence. */
+export function destinationTransactionLinkLabel(transfer: FormattedTransfer): string {
+  return hasVerifiedDestinationEvidence(transfer)
+    ? "View verified destination transaction"
+    : "View candidate destination transaction (not verified)";
+}
+
 export function getEvidenceTimeline(transfer: FormattedTransfer): readonly EvidenceStage[] {
   const sourceHash = transfer.origin.txHash.trim();
   const providerReference = transfer.rail?.reference?.trim() ?? null;
@@ -64,7 +73,13 @@ export function getEvidenceTimeline(transfer: FormattedTransfer): readonly Evide
       label: "Source transaction",
       status: sourceHash ? "confirmed" : "unknown",
       detail: sourceHash ? "Committed on the origin chain." : "Source confirmation is unknown.",
-      ...(sourceHash ? { href: getExplorerUrl(transfer.origin.chain, "tx", sourceHash) } : {}),
+      ...(sourceHash
+        ? {
+            href: getExplorerUrl(transfer.origin.chain, "tx", sourceHash),
+            linkKind: "verified" as const,
+            linkLabel: "View confirmed source transaction",
+          }
+        : {}),
       observedAt: transfer.origin.observedAt,
     },
     {
@@ -76,7 +91,13 @@ export function getEvidenceTimeline(transfer: FormattedTransfer): readonly Evide
           ? `Provider status: ${transfer.rail.railStatus}. This is not destination proof.`
           : "A provider reference exists; destination delivery is not proven by it."
         : "No provider candidate evidence has been recorded.",
-      ...(providerHref ? { href: providerHref } : {}),
+      ...(providerHref
+        ? {
+            href: providerHref,
+            linkKind: "candidate" as const,
+            linkLabel: "View candidate provider reference (not verified)",
+          }
+        : {}),
       observedAt: transfer.rail?.attestedAt ?? null,
     },
     {
@@ -84,18 +105,22 @@ export function getEvidenceTimeline(transfer: FormattedTransfer): readonly Evide
       label: "Destination payment",
       status: destinationVerified
         ? "verified"
-        : transfer.destination.delivered
-          ? "unknown"
-          : destinationHash
+        : destinationHash
+          ? "candidate"
+          : transfer.destination.delivered
             ? "unknown"
             : "pending",
       detail: destinationVerified
         ? "Independently verified on the destination chain."
         : destinationHash
-          ? "A destination transaction exists, but delivery is not independently verified."
+          ? "A candidate destination transaction exists, but matching delivery evidence is not verified."
           : "Waiting for an independently verified destination payment.",
       ...(destinationHash
-        ? { href: getExplorerUrl(transfer.destination.chain, "tx", destinationHash) }
+        ? {
+            href: getExplorerUrl(transfer.destination.chain, "tx", destinationHash),
+            linkKind: destinationVerified ? ("verified" as const) : ("candidate" as const),
+            linkLabel: destinationTransactionLinkLabel(transfer),
+          }
         : {}),
       observedAt: transfer.destination.deliveredAt,
     },

@@ -119,3 +119,25 @@
   border-radius: 999px;
   cursor: pointer;
 }
+
+.asset .bridgeLink {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  justify-self: start;
+  min-height: var(--tap-target);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge-color-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  text-decoration: none;
+}
+
+.asset .bridgeLink:hover {
+  border-color: var(--text-secondary);
+  background: var(--surface-well);
+}

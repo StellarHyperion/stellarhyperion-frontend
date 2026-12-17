@@ -1,0 +1,76 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { exportCheckpoint, importCheckpoint } from "../src/contracts/checkpoint";
+import type { RecoveryAudit } from "../src/lib/checkpoint-reconciliation";
+import { formatElapsedTime, recoveryDiagnosticReadings } from "../src/lib/recovery-diagnostics";
+
+const metadata = exportCheckpoint({
+  router: "CCXPCT3YFLVANSF3AQMYCCZVGCMLTURAYQ6O6DYGQJMTKVYQL6NTOC2V",
+  account: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  recipient: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+  destination: "sepolia",
+  route: 1,
+  bridgeAmount: "10000000",
+  stage: "bridge",
+  txHash: "a".repeat(64),
+});
+
+function audit(checkedAt: string): RecoveryAudit {
+  return {
+    auditVersion: 1,
+    checkedAt,
+    comparison: "same",
+    unresolved: false,
+    records: [{ metadata, status: "confirmed", source: "rpc" }],
+  };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("Recovery diagnostics across local midnight", () => {
+  it("keeps absolute chain readings unchanged while elapsed labels update", () => {
+    const checked = new Date(2026, 11, 16, 23, 59, 30);
+    const beforeMidnight = new Date(2026, 11, 16, 23, 59, 50);
+    const afterMidnight = new Date(2026, 11, 17, 0, 1, 30);
+    const value = audit(checked.toISOString());
+    const before = recoveryDiagnosticReadings(value, beforeMidnight.getTime());
+    const after = recoveryDiagnosticReadings(value, afterMidnight.getTime());
+    expect(after.checkedAt).toBe(before.checkedAt);
+    expect(after.comparison).toBe(before.comparison);
+    expect(after.unresolved).toBe(before.unresolved);
+    expect(after.records).toEqual(before.records);
+    expect(after.records[0]?.hash).toBe("a".repeat(64));
+    expect(before.elapsed).toBe("20 seconds ago");
+    expect(after.elapsed).toBe("2 minutes ago");
+    expect(importCheckpoint(metadata)?.txHash).toBe("a".repeat(64));
+  });
+
+  it("uses the local clock when a mocked timer crosses midnight", () => {
+    vi.useFakeTimers();
+    const checked = new Date(2026, 11, 16, 23, 59, 0);
+    vi.setSystemTime(checked);
+    const checkedAt = new Date(Date.now()).toISOString();
+    expect(formatElapsedTime(checkedAt, Date.now())).toBe("just now");
+    vi.setSystemTime(new Date(2026, 11, 17, 0, 0, 45));
+    expect(formatElapsedTime(checkedAt, Date.now())).toBe("1 minute ago");
+    vi.setSystemTime(new Date(2026, 11, 17, 0, 2, 0));
+    expect(formatElapsedTime(checkedAt, Date.now())).toBe("3 minutes ago");
+  });
+
+  it("exposes a persistent, live diagnostic region that keeps readings in place", () => {
+    const component = readFileSync(
+      join(__dirname, "../src/components/bridge/CheckpointRecoveryInspector.tsx"),
+      "utf8",
+    );
+    expect(component).toContain('role="region"');
+    expect(component).toContain('aria-live="polite"');
+    expect(component).toContain("recoveryDiagnostics");
+    expect(component).toContain("recoveryDiagnosticReadings");
+    expect(component).toContain("setInterval");
+    expect(component).not.toContain("autoFocus");
+    expect(component).not.toContain("autofocus");
+  });
+});

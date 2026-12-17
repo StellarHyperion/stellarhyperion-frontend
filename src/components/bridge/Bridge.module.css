@@ -1112,7 +1112,39 @@
   margin-inline-end: 12px;
   min-height: 44px;
 }
-.recoveryInspector :is(summary, textarea):focus-visible {
+.recoveryInspector :is(summary, textarea, [role="region"]):focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: 3px;
+}
+
+.recoveryVersion {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--edge-color);
+  border-radius: var(--radius-control);
+  background: var(--surface-panel);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+.recoveryVersion p {
+  margin: 0;
+}
+.recoveryDiagnostics {
+  margin-block-start: 12px;
+  border-block-start: 1px solid var(--edge-color);
+  padding-block-start: 4px;
+}
+.recoveryDiagnosticsBody {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--edge-color);
+  border-radius: 12px;
+  background: var(--surface-page);
+}
+.recoveryDiagnosticsBody p {
+  margin-block: 0;
 }

@@ -17,7 +17,7 @@ import { USDC, XLM, requireRecoveredUsdc } from "../src/contracts/assets";
 import { type TransferCheckpoint } from "../src/contracts/checkpoint";
 import { exportCheckpoint, importCheckpoint } from "../src/contracts/checkpoint";
 import { reconcileCheckpointImport } from "../src/lib/checkpoint-reconciliation";
-import { TESTNET } from "../src/config/testnet";
+import { STELLAR_DEPLOYMENT, TESTNET } from "../src/config/testnet";
 
 const account = Keypair.random();
 const recipient = "0x" + "a".repeat(40);
@@ -434,5 +434,23 @@ describe("Recovered USDC must still be spendable", () => {
       ),
     );
     await expect(requireRecoveredUsdc(account.publicKey(), 10000000n)).resolves.toBeUndefined();
+  });
+});
+
+describe("newer recovery export diagnostics", () => {
+  it("explains a newer schema import without relaxing network or ownership checks", async () => {
+    const { checkpoint } = fixture("bridge");
+    await expect(
+      reconcileCheckpointImport(
+        JSON.stringify({ exportVersion: 2, ...checkpoint, schemaVersion: 2 }),
+        checkpoint,
+      ),
+    ).rejects.toThrow(/newer app schema/);
+    await expect(
+      reconcileCheckpointImport(
+        JSON.stringify({ exportVersion: 2, ...checkpoint, schemaVersion: 2 }),
+        checkpoint,
+      ),
+    ).rejects.toThrow(STELLAR_DEPLOYMENT.commit);
   });
 });
