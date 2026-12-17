@@ -97,6 +97,14 @@ const english = {
   recoveryDiagnosticsUpdating: () => "Updating recovery diagnostic readings...",
   recoveryAuditElapsed: ({ elapsed }: { readonly elapsed: string }) =>
     `Elapsed since check: ${elapsed}.`,
+  recoveryLastSuccessUnknown: () => "Last successful checkpoint lookup: none yet.",
+  recoveryFailedAttempt: ({
+    time,
+    elapsed,
+  }: {
+    readonly time: string;
+    readonly elapsed: string;
+  }) => `Last failed attempt: ${time} (${elapsed}).`,
   recoveryAuditRecord: ({
     number,
     hash,

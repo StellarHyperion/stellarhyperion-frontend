@@ -14,6 +14,10 @@ import {
 import styles from "./WalletPortfolio.module.css";
 
 const hiddenValue = "••••••";
+const OFFLINE_ERROR_MESSAGE =
+  "Network unavailable while offline. Check your connection and retry.";
+const NETWORK_ERROR_MESSAGE =
+  "Network unavailable. Wallet balances couldn't be loaded.";
 
 function formatRefreshedAt(timestamp: number): string {
   return new Date(timestamp).toLocaleTimeString([], {
@@ -32,53 +36,77 @@ export default function WalletPortfolio({
 }) {
   const [revision, setRevision] = useState(0);
   const [hidden, setHidden] = useBalancesHidden();
-  const [state, setState] = useState<{
-    account: string;
-    resolvedRevision: number | null;
-    data: WalletPortfolioData | null;
-    error: boolean;
-  }>({
-    account,
-    resolvedRevision: null,
-    data: null,
-    error: false,
-  });
-  const current = state.account === account ? state : null;
-  const pending = current?.resolvedRevision !== revision;
-  const data = current?.data ?? null;
-  const hasError = current?.error ?? false;
-  const hasValuation = Boolean(
-    data && (data.holdings.length === 0 || data.holdings.length > data.unpriced),
+  const [offline, setOffline] = useState(
+    () => typeof navigator !== "undefined" && navigator.onLine === false,
   );
+  const [response, setResponse] = useState<{
+    account: string;
+    revision: number;
+    data: WalletPortfolioData | null;
+    error: string | null;
+    repeatFailure: boolean;
+  }>();
+  const activeResponse = response?.account === account ? response : undefined;
+  const pending = activeResponse?.revision !== revision;
+  const data = activeResponse?.data ?? null;
+  const error = activeResponse?.error ?? null;
+  const repeatFailure = activeResponse?.repeatFailure ?? false;
+
+  useEffect(() => {
+    const syncNetworkState = () => {
+      setOffline(typeof navigator !== "undefined" && navigator.onLine === false);
+    };
+    window.addEventListener("online", syncNetworkState);
+    window.addEventListener("offline", syncNetworkState);
+    return () => {
+      window.removeEventListener("online", syncNetworkState);
+      window.removeEventListener("offline", syncNetworkState);
+    };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     void import("../../lib/wallet-portfolio")
       .then(({ readWalletPortfolio }) => readWalletPortfolio(account, controller.signal))
-      .then((snapshot) => {
+      .then((nextData) => {
         if (!controller.signal.aborted) {
-          setState({
+          setResponse({
             account,
-            resolvedRevision: revision,
-            data: snapshot,
-            error: false,
+            revision,
+            data: nextData,
+            error: null,
+            repeatFailure: false,
           });
         }
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setState((prev) => ({
-            account,
-            resolvedRevision: revision,
-            data: prev.account === account ? prev.data : null,
-            error: true,
-          }));
+          const message =
+            typeof navigator !== "undefined" && navigator.onLine === false
+              ? OFFLINE_ERROR_MESSAGE
+              : NETWORK_ERROR_MESSAGE;
+          setResponse((previous) => {
+            const sameAccount = previous?.account === account;
+            return {
+              account,
+              revision,
+              data: sameAccount ? previous.data : null,
+              error: message,
+              repeatFailure: sameAccount && previous.error === message,
+            };
+          });
         }
       });
     return () => {
       controller.abort();
     };
   }, [account, revision]);
+
+  const retry = () => {
+    if (pending) return;
+    if (offline && error === OFFLINE_ERROR_MESSAGE) return;
+    setRevision((current) => current + 1);
+  };
 
   return (
     <div className={styles.holdings} aria-busy={pending} data-balances-hidden={hidden}>
@@ -119,36 +147,24 @@ export default function WalletPortfolio({
             className={styles.refresh}
             aria-label="Refresh wallet balances"
             disabled={pending}
-            onClick={() => {
-              setRevision((currentRevision) => currentRevision + 1);
-            }}
+            onClick={retry}
           >
             <RefreshCw size={16} aria-hidden="true" />
           </button>
         </div>
       </div>
-      {data && (
-        <p className={styles.metaNote}>
-          Last refreshed{" "}
-          <time dateTime={new Date(data.refreshedAt).toISOString()}>
-            {formatRefreshedAt(data.refreshedAt)}
-          </time>
+      {pending && (
+        <p role={error ? undefined : "status"}>
+          {data ? "Refreshing balances…" : "Loading balances…"}
         </p>
       )}
-      {data && (
-        <p className={styles.valuationNote}>
-          {hasValuation
-            ? "Totals are estimated in testnet USDC from available Stellar Testnet quotes as a common reference unit. This estimate is not a claim or guaranteed payout."
-            : "Testnet USDC valuation is unavailable because no Stellar Testnet quote is available for these holdings. Any estimated total is for reference only, not a claim or guaranteed payout."}
-        </p>
-      )}
-      {pending && <p role="status">{data ? "Refreshing balances…" : "Loading balances…"}</p>}
-      {!pending && hasError && (
-        <p role="status">
-          {data
-            ? "Refresh failed. Showing last known balances."
-            : "Balances couldn’t be loaded. Refresh to try again."}
-        </p>
+      {!pending && error && (
+        <div className={styles.activityError}>
+          <p role={repeatFailure ? undefined : "status"}>{error}</p>
+          <button type="button" onClick={retry}>
+            Retry
+          </button>
+        </div>
       )}
       {hidden && <p role="status">Wallet balances are hidden on this device.</p>}
       {data?.unpriced ? (
