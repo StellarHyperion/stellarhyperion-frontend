@@ -16,7 +16,7 @@ const record = (verified) => ({
     chain: "stellar-testnet",
     nonce: "1",
     sender: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
-    token: "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+    token: `C${"A".repeat(55)}`,
     grossAmount: "1000000",
     fee: "1000",
     netAmount: "999000",

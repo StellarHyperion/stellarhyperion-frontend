@@ -114,9 +114,13 @@ try {
     );
     await amount.fill("1.00000001");
     await expect(amount).toHaveAttribute("aria-invalid", "true");
-    await expect(amount).toHaveAccessibleDescription(/7 decimals|seven decimal|7 decimal/i);
+    await expect(amount).toHaveValue("1.00000001");
+    await expect(amount).toHaveAccessibleDescription(/up to 7 decimal places.*comma or period/i);
     await checkInvalidColor(bridge.locator('[data-invalid="true"]'));
     await expect(review).toBeDisabled();
+    await amount.fill("١٢,٣٤٥٦٧٨");
+    await expect(amount).toHaveValue("١٢,٣٤٥٦٧٨");
+    await expect(amount).toHaveAttribute("aria-invalid", "false");
     await amount.fill("1.25");
     await expect(amount).toHaveAttribute("aria-invalid", "false");
     await expect(bridge.locator('[data-invalid="true"]')).toHaveCount(0);

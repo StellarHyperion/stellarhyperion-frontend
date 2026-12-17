@@ -1,5 +1,5 @@
 "use client";
-import { ApprovalDetails, ApprovalPhaseStatus } from "./ApprovalDetails";
+import { ApprovalDetails, ApprovalPhaseStatus, type ExactApprovalAmount } from "./ApprovalDetails";
 import { CheckpointRecoveryInspector } from "./CheckpointRecoveryInspector";
 import { rememberLocalTransfer } from "../../lib/local-transfers";
 import { FeeUnavailableError } from "../../lib/relay-budget";
@@ -21,6 +21,7 @@ import {
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatUnits, parseUnits } from "@hyperion/protocol";
+import type { message as messagesFn } from "../../lib/messages";
 import { useVisibilityPoll } from "../../lib/visibility-poll";
 import {
   TESTNET,
@@ -238,6 +239,148 @@ export function parseBridgeFormParams(search: string): BridgeFormParams | null {
   }
 
   return { amount, recipient, destination, route, source };
+}
+
+function buildBridgeApprovalAmounts({
+  bridge,
+  source,
+  sourceAmount,
+  conversion,
+  addTrustline,
+  impact,
+  simulation,
+  message,
+}: {
+  bridge: LiveQuote;
+  source?: { code: string };
+  sourceAmount?: bigint;
+  conversion?: Conversion | null;
+  addTrustline?: boolean;
+  impact?: {
+    addsTrustline: boolean;
+    trustlineReserve: bigint;
+    networkFee: bigint;
+    sourceSpend: bigint;
+    projectedSpendable: bigint;
+  } | null;
+  simulation?: SimulatedOperation | null;
+  message: (key: Parameters<typeof messagesFn>[0]) => string;
+}): ExactApprovalAmount[] {
+  const breakdown = quoteBreakdown(bridge);
+  const items: ExactApprovalAmount[] = [];
+  if (sourceAmount !== undefined && source) {
+    items.push({
+      label: message(conversion ? "reviewSendMaximum" : "reviewSend"),
+      raw: sourceAmount,
+      decimals: 7,
+      unit: source.code,
+      kind: conversion ? "maximum" : "exact",
+    });
+  }
+  items.push(
+    {
+      label: message("sourceDebitLabel"),
+      raw: breakdown.actualSourceDebit,
+      decimals: 7,
+      unit: "USDC",
+      kind: "exact",
+    },
+    {
+      label: message("protocolFeeLabel"),
+      raw: breakdown.protocolFee,
+      decimals: 7,
+      unit: "USDC",
+      kind: "exact",
+    },
+  );
+  if (breakdown.retainedDust > 0n) {
+    items.push({
+      label: "Stays in your wallet",
+      raw: breakdown.retainedDust,
+      decimals: 7,
+      unit: "USDC",
+      kind: "exact",
+    });
+  }
+  if (bridge.estimatedRelayGas !== undefined) {
+    items.push({
+      label: message(bridge.route === 0 ? "circleEstimateLabel" : "axelarEstimateLabel"),
+      raw: bridge.estimatedRelayGas,
+      decimals: 7,
+      unit: bridge.route === 0 ? "USDC" : "XLM",
+      kind: "estimate",
+    });
+  }
+  items.push({
+    label: message(bridge.route === 0 ? "circleBudgetLabel" : "axelarBudgetLabel"),
+    raw: bridge.relayGas,
+    decimals: 7,
+    unit: bridge.route === 0 ? "USDC" : "XLM",
+    kind: "maximum",
+  });
+  if (simulation) {
+    items.push(
+      {
+        label: message("resourceFeeLabel"),
+        raw: simulation.resourceFee,
+        decimals: 7,
+        unit: "XLM",
+        kind: "estimate",
+      },
+      {
+        label: message("networkFeeLabel"),
+        raw: simulation.networkFee,
+        decimals: 7,
+        unit: "XLM",
+        kind: "estimate",
+      },
+    );
+  }
+  if (conversion) {
+    const intent = conversionExecutionIntent(conversion, Boolean(addTrustline));
+    items.push(
+      {
+        label: "Conversion USDC output",
+        raw: intent.destinationAmount,
+        decimals: 7,
+        unit: "USDC",
+        kind: "exact",
+      },
+      {
+        label: "Conversion source maximum",
+        raw: intent.sourceMax,
+        decimals: 7,
+        unit: intent.source.code,
+        kind: "maximum",
+      },
+    );
+  }
+  if (impact) {
+    if (impact.addsTrustline) {
+      items.push({
+        label: "USDC trustline reserve",
+        raw: impact.trustlineReserve,
+        decimals: 7,
+        unit: "XLM",
+        kind: "exact",
+      });
+    }
+    items.push({
+      label: "Projected spendable XLM after signing",
+      raw: impact.projectedSpendable,
+      decimals: 7,
+      unit: "XLM",
+      kind: "estimate",
+    });
+  }
+  items.push({
+    label: message("receivedMinimumLabel"),
+    raw: bridge.destinationAmount,
+    decimals: destinationDecimals(bridge.route),
+    unit: receiveSymbol(bridge.route),
+    kind: "minimum",
+  });
+  return items;
 }
 
 function QuoteDetails({
@@ -1181,6 +1324,11 @@ function PendingTransferDialog({
               network: TESTNET.networkPassphrase,
               operation: "bridge",
             }}
+            amounts={buildBridgeApprovalAmounts({
+              bridge: review,
+              simulation: cardSimulation,
+              message,
+            })}
           />
           <QuoteDetails quote={review} simulation={cardSimulation} />
           {cardDiff && (
@@ -1543,7 +1691,7 @@ export function Bridge() {
   }, [applyBridgeDraft]);
   const shareConfiguration = async () => {
     const params = new URLSearchParams({
-      a: amount,
+      a: amountValidation.valid ? amountValidation.normalized : amount,
       r: recipient,
       d: destination,
       t: String(route),
@@ -1618,7 +1766,7 @@ export function Bridge() {
     const generation = quoteGeneration.current.next();
     let active = true;
     const timer = setTimeout(() => {
-      void quoteTrade(destination, activeSource, amount, route)
+      void quoteTrade(destination, activeSource, amountValidation.normalized, route)
         .then((value) => {
           if (active && quoteGeneration.current.isCurrent(generation)) {
             setFeeCooldown(null);
@@ -1681,6 +1829,7 @@ export function Bridge() {
     if (
       !reviewed ||
       !wallet.address ||
+      !amountValidation.valid ||
       busy ||
       checkpoint ||
       reviewedReserveInsufficient ||
@@ -1713,7 +1862,7 @@ export function Bridge() {
           source,
           recipient,
           reviewed.quote.bridge,
-          parseUnits(amount.trim(), 7),
+          amountValidation.units,
           reviewed.quote.conversion?.sourceMax ?? null,
           reviewed.quote.conversion ? "conversion" : "bridge",
           destination,
@@ -1797,9 +1946,11 @@ export function Bridge() {
       const currentOwner = getOperationOwnership();
       if (currentOwner?.id !== ownership.id) return true;
       const current = liveReview.current;
+      const currentAmount = validateAmount(current.amount);
       if (
         current.recipient !== initialRecipient ||
         current.amount !== initialAmount ||
+        !currentAmount.valid ||
         current.sourceId !== initialSourceId ||
         current.destination !== initialDestination ||
         current.route !== initialRoute
@@ -1818,7 +1969,7 @@ export function Bridge() {
             },
             current.recipient,
             reviewedQuote.bridge,
-            parseUnits(current.amount.trim(), 7),
+            currentAmount.units,
             reviewedQuote.conversion?.sourceMax ?? null,
             reviewedQuote.conversion ? "conversion" : "bridge",
             current.destination,
@@ -2701,6 +2852,16 @@ export function Bridge() {
             <ApprovalDetails
               approval={reviewApproval}
               {...(reviewed.quote.source.issuer ? { issuer: reviewed.quote.source.issuer } : {})}
+              amounts={buildBridgeApprovalAmounts({
+                bridge: reviewed.quote.bridge,
+                source: reviewed.quote.source,
+                sourceAmount: reviewed.quote.sourceAmount,
+                conversion: reviewed.quote.conversion,
+                addTrustline: reviewed.addTrustline,
+                impact: reviewedImpact,
+                simulation: reviewed.simulation,
+                message,
+              })}
             />
           )}
           <p className={styles.reviewNote}>
