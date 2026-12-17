@@ -6,7 +6,11 @@ import { fetchTransferByTx, getRouteName, type FormattedTransfer } from "../../.
 import { readTransaction, errorMessage, type TransactionResult } from "../../../contracts";
 import { STELLAR_DEPLOYMENT } from "../../../config/testnet";
 import { formatTokenAmount, formatTokenIdentity, getExplorerUrl } from "../../../lib/format";
-import { hasVerifiedDestinationEvidence, getEvidenceAwareStage } from "../../../lib/evidence";
+import {
+  destinationTransactionLinkLabel,
+  hasVerifiedDestinationEvidence,
+  getEvidenceAwareStage,
+} from "../../../lib/evidence";
 import { deliveryProofState } from "../../../lib/proof-state";
 import { EvidenceTimeline } from "../../../components/transfers/EvidenceTimeline";
 import { useVisibilityPoll } from "../../../lib/visibility-poll";
@@ -195,7 +199,7 @@ function TransferDetailContent({ txHash }: { txHash: string }) {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Inspect original destination reference
+                  Inspect candidate original destination reference (not verified)
                 </a>
               )}
               {record.proofRevision.replacementTxHash && (
@@ -208,7 +212,7 @@ function TransferDetailContent({ txHash }: { txHash: string }) {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Inspect replacement destination reference
+                  Inspect candidate replacement destination reference (not verified)
                 </a>
               )}
               {record.proofRevision.reason && <p>{record.proofRevision.reason}</p>}
@@ -216,13 +220,23 @@ function TransferDetailContent({ txHash }: { txHash: string }) {
           )}
           {record.rail?.railStatus && <p>Rail reports: {record.rail.railStatus}</p>}
           {record.destination.txHash && (
-            <a
-              href={getExplorerUrl(record.destination.chain, "tx", record.destination.txHash)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              View destination transaction
-            </a>
+            <>
+              {!hasVerifiedDestinationEvidence(record) && (
+                <p>
+                  Candidate destination reference only. Matching delivery evidence is not verified.
+                </p>
+              )}
+              <a
+                href={getExplorerUrl(record.destination.chain, "tx", record.destination.txHash)}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-evidence-link={
+                  hasVerifiedDestinationEvidence(record) ? "verified" : "candidate"
+                }
+              >
+                {destinationTransactionLinkLabel(record)}
+              </a>
+            </>
           )}
           {record.claim ? (
             <div aria-label="Claim recovery">

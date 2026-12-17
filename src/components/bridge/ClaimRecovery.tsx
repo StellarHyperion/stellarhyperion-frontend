@@ -28,6 +28,11 @@ import {
   useTransferCheckpoint,
   type ClaimSettlementCheckpoint,
 } from "../../contracts/checkpoint";
+import {
+  claimSupportContext,
+  claimSupportHref,
+  claimSupportSummary,
+} from "../../lib/claim-support";
 import { settlementPhaseMessage } from "../../lib/messages";
 import { useMessages, useTranslations } from "../../lib/runtime-capabilities-context";
 import { useStellarWallet } from "../../wallets";
@@ -340,6 +345,10 @@ export function ClaimRecovery() {
   };
   const settleOne = (claim: PendingClaim) => settleReviewed([claim]);
   const settle = () => settleReviewed(claims);
+  const supportContext = claimSupportContext([
+    ...claims.map((claim) => claim.id),
+    ...(checkpoint ? claimSettlementIdentities(checkpoint).map((claim) => claim.claimId) : []),
+  ]);
   return (
     <section
       id="claim-recovery"
@@ -360,6 +369,19 @@ export function ClaimRecovery() {
           Review parked claims from the indexer or enter claim numbers. Every recipient and amount
           below is re-read from the deployed Stellar router before signing.
         </p>
+        <section aria-labelledby="claim-support-heading">
+          <h2 id="claim-support-heading">Claim support</h2>
+          <p className={styles.reviewNote}>
+            Public context you may choose to share: {claimSupportSummary(supportContext)}.
+          </p>
+          <p>
+            Support uses the public GitHub issue form. No file, address, recipient or wallet
+            information is sent automatically. Add it only if you choose to.
+          </p>
+          <a href={claimSupportHref(supportContext)} target="_blank" rel="noopener noreferrer">
+            Open claim support on GitHub
+          </a>
+        </section>
         {claimStorageError && (
           <p role="alert" className={styles.error}>
             {claimStorageError}

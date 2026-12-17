@@ -159,8 +159,10 @@ export function SourceAssetPicker({
         />
       </label>
       <p className={styles.note}>
-        Stellar Testnet. Non-USDC quotes compare up to {MAX_CONVERSION_PATHS} Horizon paths by exact
-        USDC output. Only paths matching the asset identity and requested source amount qualify.
+        Stellar Testnet. The number on an asset row is its spendable estimate when one is available;
+        open-offer liabilities and native XLM reserves can make it lower than the total balance.
+        Non-USDC quotes compare up to {MAX_CONVERSION_PATHS} Horizon paths by exact USDC output.
+        Only paths matching the asset identity and requested source amount qualify.
       </p>
       {pendingRecovery && pendingRecovery.id !== selected.id && (
         <p className={styles.note} role="note">
@@ -215,7 +217,7 @@ export function SourceAssetPicker({
                 <span className={styles.balance}>
                   {walletAsset
                     ? showSpendable
-                      ? (walletAsset.available ?? walletAsset.balance)
+                      ? (walletAsset.available ?? "Spendable unavailable")
                       : walletAsset.balance
                     : undefined}
                   {selected.id === asset.id && <Check size={16} aria-hidden="true" />}
@@ -252,20 +254,20 @@ export function SourceAssetPicker({
                   )}
                   {hasLiabilities && walletAsset.sellingLiabilities && (
                     <div>
-                      <dt>Selling liabilities</dt>
+                      <dt>Held in open offers</dt>
                       <dd>{walletAsset.sellingLiabilities}</dd>
                     </div>
                   )}
-                  {asset.id === XLM.id && walletAsset?.nativeMinimumReserve && (
+                  {asset.id === XLM.id && (
                     <div>
                       <dt>Minimum reserve</dt>
-                      <dd>{walletAsset.nativeMinimumReserve}</dd>
+                      <dd>{walletAsset?.nativeMinimumReserve ?? "Unavailable; reserve data could not be confirmed."}</dd>
                     </div>
                   )}
-                  {showSpendable && walletAsset?.available && (
+                  {showSpendable && (
                     <div>
-                      <dt>Spendable balance</dt>
-                      <dd>{walletAsset.available}</dd>
+                      <dt>Spendable estimate</dt>
+                      <dd>{walletAsset?.available ?? "Unavailable; current reserve and fee data could not be confirmed."}</dd>
                     </div>
                   )}
                 </dl>

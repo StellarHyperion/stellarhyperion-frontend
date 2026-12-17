@@ -1,5 +1,5 @@
 "use client";
-import { ApprovalDetails, type ExactApprovalAmount } from "./ApprovalDetails";
+import { ApprovalDetails, ApprovalPhaseStatus, type ExactApprovalAmount } from "./ApprovalDetails";
 import { CheckpointRecoveryInspector } from "./CheckpointRecoveryInspector";
 import { rememberLocalTransfer } from "../../lib/local-transfers";
 import { FeeUnavailableError } from "../../lib/relay-budget";
@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Wallet,
 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatUnits, parseUnits } from "@hyperion/protocol";
 import type { message as messagesFn } from "../../lib/messages";
@@ -81,6 +82,8 @@ import {
 } from "../../contracts/assets";
 import { planMaxUsdcAmount, planMaxSourceAmount, XLM_MINIMUM_RESERVE } from "../../lib/max-planner";
 import { validateAmount } from "../../lib/amount-validation";
+import { balanceShortcutLabel, createBalanceShortcutContext } from "../../lib/balance-shortcuts";
+import { normalizePastedAmount } from "../../lib/amount-paste";
 import {
   checkpointNetworkMatches,
   exportCheckpoint,
@@ -99,6 +102,8 @@ import {
 import { AsyncGeneration } from "../../lib/async-generation";
 import { useStellarWallet } from "../../wallets";
 import type { WalletApprovalProvenance } from "../../wallets/stellar";
+import { WalletReturnNotice } from "../../wallets/stellar/WalletReturnNotice";
+import { WALLET_BRIDGE_DRAFT_EVENT } from "../../lib/wallet-bridge-link";
 import {
   AssetIcon,
   CopyableAddress,
@@ -1252,7 +1257,11 @@ function PendingTransferDialog({
             >
               View on Stellar Expert <ArrowUpRight size={14} aria-hidden="true" />
             </a>
-            <CheckpointRecoveryInspector key={recoveryOwner} checkpoint={checkpoint} />
+            <CheckpointRecoveryInspector
+              key={recoveryOwner}
+              checkpoint={checkpoint}
+              sourceResult={sourceResult}
+            />
             {error && visibleCurrent?.status === "unknown" && <p>{error}</p>}
           </div>
         </details>
@@ -1337,6 +1346,7 @@ function PendingTransferDialog({
               </button>
             </section>
           )}
+          <WalletReturnNotice notice={wallet.walletReturn} onDismiss={wallet.clearWalletReturn} />
           <p className={styles.address}>Recipient: {checkpoint.recipient}</p>
           {cardSimulation && (
             <p className={styles.address}>
@@ -1362,6 +1372,8 @@ export function Bridge() {
   const runtime = useRuntimeCapabilities();
   const wallet = useStellarWallet();
   const checkpoint = useTransferCheckpoint();
+  const searchParams = useSearchParams();
+  const searchString = searchParams.toString();
   const [openedRecovery, setOpenedRecovery] = useState<string | null>(null);
   const recoveryKey = checkpoint ? recoveryDialogKey(checkpoint) : null;
   const recoveryOpen = recoveryKey !== null && openedRecovery === recoveryKey;
@@ -1603,7 +1615,14 @@ export function Bridge() {
           (quote?.bridge.route === 1 ? quote.bridge.relayGas : 0n)
         : (conservativeMax ?? spendableUnits ?? 0n)
       : 0n;
-  const quickAmountsOpen = showAmountShortcuts && quickAmountBase > 0n;
+  // Keep shortcut labels and values bound to the selected issuer-qualified asset.
+  // A balance left over from another selection must never power the visible controls.
+  const quickAmountContext = createBalanceShortcutContext(
+    source,
+    walletAsset?.id ?? null,
+    quickAmountBase,
+  );
+  const quickAmountsOpen = showAmountShortcuts && quickAmountContext !== null;
   const amountValidation = validateAmount(amount, translations);
   let recipientError: string | null = null;
   if (recipient.trim()) {
@@ -1641,23 +1660,38 @@ export function Bridge() {
       waitController.current?.abort();
     };
   }, [wallet.address]);
-  useEffect(() => {
-    const parsed = parseBridgeFormParams(window.location.search);
+  const applyBridgeDraft = useCallback((search: string) => {
+    const parsed = parseBridgeFormParams(search);
     if (!parsed) return;
+    setSource(parsed.source);
+    setDestination(parsed.destination);
+    setRoute(parsed.route);
+    setAmount(parsed.amount);
+    setRecipient(parsed.recipient);
+    setError(null);
+  }, []);
+  useEffect(() => {
     const timer = setTimeout(() => {
-      setSource(parsed.source);
-      setDestination(parsed.destination);
-      setRoute(parsed.route);
-      setAmount(parsed.amount);
-      setRecipient(parsed.recipient);
+      applyBridgeDraft(searchString ? `?${searchString}` : "");
     }, 0);
     return () => {
       clearTimeout(timer);
     };
-  }, []);
+  }, [applyBridgeDraft, searchString]);
+  useEffect(() => {
+    const onWalletDraft = (event: Event) => {
+      const detail = (event as CustomEvent<{ assetId?: unknown } | null>).detail;
+      if (!detail || typeof detail.assetId !== "string") return;
+      applyBridgeDraft(`?s=${encodeURIComponent(detail.assetId)}`);
+    };
+    window.addEventListener(WALLET_BRIDGE_DRAFT_EVENT, onWalletDraft);
+    return () => {
+      window.removeEventListener(WALLET_BRIDGE_DRAFT_EVENT, onWalletDraft);
+    };
+  }, [applyBridgeDraft]);
   const shareConfiguration = async () => {
     const params = new URLSearchParams({
-      a: amount,
+      a: amountValidation.valid ? amountValidation.normalized : amount,
       r: recipient,
       d: destination,
       t: String(route),
@@ -1732,7 +1766,7 @@ export function Bridge() {
     const generation = quoteGeneration.current.next();
     let active = true;
     const timer = setTimeout(() => {
-      void quoteTrade(destination, activeSource, amount, route)
+      void quoteTrade(destination, activeSource, amountValidation.normalized, route)
         .then((value) => {
           if (active && quoteGeneration.current.isCurrent(generation)) {
             setFeeCooldown(null);
@@ -1795,6 +1829,7 @@ export function Bridge() {
     if (
       !reviewed ||
       !wallet.address ||
+      !amountValidation.valid ||
       busy ||
       checkpoint ||
       reviewedReserveInsufficient ||
@@ -1827,7 +1862,7 @@ export function Bridge() {
           source,
           recipient,
           reviewed.quote.bridge,
-          parseUnits(amount.trim(), 7),
+          amountValidation.units,
           reviewed.quote.conversion?.sourceMax ?? null,
           reviewed.quote.conversion ? "conversion" : "bridge",
           destination,
@@ -1911,9 +1946,11 @@ export function Bridge() {
       const currentOwner = getOperationOwnership();
       if (currentOwner?.id !== ownership.id) return true;
       const current = liveReview.current;
+      const currentAmount = validateAmount(current.amount);
       if (
         current.recipient !== initialRecipient ||
         current.amount !== initialAmount ||
+        !currentAmount.valid ||
         current.sourceId !== initialSourceId ||
         current.destination !== initialDestination ||
         current.route !== initialRoute
@@ -1932,7 +1969,7 @@ export function Bridge() {
             },
             current.recipient,
             reviewedQuote.bridge,
-            parseUnits(current.amount.trim(), 7),
+            currentAmount.units,
             reviewedQuote.conversion?.sourceMax ?? null,
             reviewedQuote.conversion ? "conversion" : "bridge",
             current.destination,
@@ -2245,6 +2282,20 @@ export function Bridge() {
               value={amount}
               placeholder="0.00"
               disabled={locked}
+              onPaste={(event) => {
+                const pasted = event.clipboardData.getData("text/plain");
+                event.preventDefault();
+                const normalized = normalizePastedAmount(pasted);
+                if (normalized === null) {
+                  setError(
+                    "Paste one amount only. Embedded line breaks and multiple values are not accepted.",
+                  );
+                  return;
+                }
+                setAmount(normalized);
+                invalidateQuote();
+                setError(null);
+              }}
               onChange={(event) => {
                 setAmount(event.target.value);
                 invalidateQuote();
@@ -2267,12 +2318,12 @@ export function Bridge() {
                 <span>{source.code}</span>
                 <ChevronDown size={15} aria-hidden="true" />
               </button>
-              {sourceBalance !== undefined && quickAmountBase > 0n ? (
+              {sourceBalance !== undefined && quickAmountContext !== null ? (
                 <>
                   <button
                     type="button"
                     className={`${styles.tokenBalance} ${styles.balanceTrigger}`}
-                    aria-label="Balance shortcuts"
+                    aria-label={quickAmountContext.triggerLabel}
                     aria-describedby="source-token-balance"
                     aria-expanded={quickAmountsOpen}
                     aria-controls="source-amount-shortcuts"
@@ -2289,20 +2340,25 @@ export function Bridge() {
                     <Wallet size={12} aria-hidden="true" />
                   </button>
                   <div
+                    key={`${quickAmountContext.assetId}:${quickAmountContext.spendableUnits}`}
                     id="source-amount-shortcuts"
                     className={styles.amountShortcuts}
                     role="group"
-                    aria-label="Use spendable balance"
+                    aria-label={quickAmountContext.groupLabel}
+                    data-asset-id={quickAmountContext.assetId}
+                    data-spendable-basis={quickAmountContext.spendableUnits.toString()}
                     hidden={!quickAmountsOpen}
                   >
                     {amountShortcuts.map((percentage) => {
-                      const units = (quickAmountBase * BigInt(percentage)) / 100n;
+                      const units = (quickAmountContext.spendableUnits * BigInt(percentage)) / 100n;
                       return (
                         <button
                           type="button"
                           key={percentage}
                           disabled={units === 0n}
+                          aria-label={balanceShortcutLabel(quickAmountContext, percentage)}
                           onClick={() => {
+                            if (liveReview.current.sourceId !== quickAmountContext.assetId) return;
                             setAmount(formatUnits(units, 7));
                             setShowAmountShortcuts(false);
                             invalidateQuote();
@@ -2734,6 +2790,7 @@ export function Bridge() {
               <button
                 type="button"
                 className={styles.primary}
+                aria-describedby="approval-phase-status"
                 disabled={
                   busy ||
                   laneRefreshing ||
@@ -2760,6 +2817,8 @@ export function Bridge() {
             </>
           }
         >
+          <WalletReturnNotice notice={wallet.walletReturn} onDismiss={wallet.clearWalletReturn} />
+          <ApprovalPhaseStatus busy={busy} phase={phase} />
           <div className={styles.reviewTotal}>
             <span>{message(reviewed.quote.conversion ? "reviewSendMaximum" : "reviewSend")}</span>
             <strong>
