@@ -118,6 +118,35 @@
   outline: 2px solid var(--leg-origin);
   outline-offset: 3px;
 }
+
+@media print {
+  .marker {
+    print-color-adjust: exact;
+  }
+
+  .title,
+  .label,
+  .status,
+  .detail,
+  .proofDrawer,
+  .proofDrawer summary,
+  .references dt,
+  .references dd {
+    color: #111;
+  }
+
+  .proofDrawer summary {
+    display: none;
+  }
+
+  .proofDrawer:not([open]) > :not(summary) {
+    display: block;
+  }
+
+  .proofRetry {
+    display: none;
+  }
+}
 .references {
   display: grid;
   gap: var(--space-2);
