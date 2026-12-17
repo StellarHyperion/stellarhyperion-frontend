@@ -56,6 +56,32 @@ export function readTransferFilters(search: string): {
   });
 }
 
+export function buildTransfersHref(filters: TransferFilters): string {
+  const { filters: valid, error } = validateTransferFilters(filters);
+  if (error) return "/transfers";
+  const params = new URLSearchParams();
+  if (valid.asset) params.set("asset", valid.asset);
+  if (valid.deployment) params.set("deployment", valid.deployment);
+  const query = params.toString();
+  return query ? `/transfers?${query}` : "/transfers";
+}
+
+export function buildTransferDetailHref(txHash: string, filters: TransferFilters): string {
+  const { filters: valid, error } = validateTransferFilters(filters);
+  if (error) return `/transfers/${txHash}`;
+  const params = new URLSearchParams();
+  if (valid.asset) params.set("asset", valid.asset);
+  if (valid.deployment) params.set("deployment", valid.deployment);
+  const query = params.toString();
+  return query ? `/transfers/${txHash}?${query}` : `/transfers/${txHash}`;
+}
+
+export function readTransfersReturnHref(search: string): string {
+  const { filters, error } = readTransferFilters(search);
+  if (error) return "/transfers";
+  return buildTransfersHref(filters);
+}
+
 export function filterSupportError(
   transfers: readonly FormattedTransfer[],
   filters: TransferFilters,

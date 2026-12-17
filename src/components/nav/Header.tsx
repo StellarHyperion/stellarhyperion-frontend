@@ -5,10 +5,13 @@ import { usePathname } from "next/navigation";
 import type { ReactElement } from "react";
 
 import { HyperionMark } from "../brand/HyperionMark";
+import { useStellarWallet } from "../../wallets/stellar";
+import { WalletReturnNotice } from "../../wallets/stellar/WalletReturnNotice";
 import { StellarWalletButton } from "../wallet";
 import styles from "../chrome/Chrome.module.css";
 
 export function Header(): ReactElement {
+  const wallet = useStellarWallet();
   const pathname = usePathname();
   const section = pathname.startsWith("/transfers")
     ? "transfers"
@@ -52,6 +55,11 @@ export function Header(): ReactElement {
           <StellarWalletButton />
         </div>
       </div>
+      {wallet.walletReturn?.state === "connected" && (
+        <div className={styles.returnNotice}>
+          <WalletReturnNotice notice={wallet.walletReturn} onDismiss={wallet.clearWalletReturn} />
+        </div>
+      )}
     </header>
   );
 }
