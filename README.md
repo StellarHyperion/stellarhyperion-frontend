@@ -92,6 +92,8 @@ Transfer history keeps destination token identity, precision and the actual paid
 
 The production alias is [stellarhyperion.vercel.app](https://stellarhyperion.vercel.app/), attached to the Vercel project `hyperion`. Set `NEXT_PUBLIC_HYPERION_API_URL=https://stellarhyperion-backend.vercel.app` in its production environment, then deploy from this repository with `vercel deploy --prod`. The app requires a Next.js server for its live bridge-fee API routes.
 
+`next.config.ts` uses the default Next.js server build output (`.next`), not `output: "standalone"` or static export. For a self-hosted server, build with `npm run build` and serve with `npm run start`. Run `node scripts/check-deployment-docs.mjs` after a local build to verify documented commands, expected public routes and host-specific exceptions against `.next` without making a deployment.
+
 The backend uses a server-side PostgreSQL connection and a scheduled indexer. Database credentials and signing keys must never be included in `NEXT_PUBLIC_` variables. The checked-in deployment is testnet only. See the backend README for the scheduled indexer, optional continuous container and database configuration.
 
 Vercel's installed Git integration publishes `main` after pushes. GitHub Actions runs quality checks; the legacy token-based deployment jobs were removed to avoid duplicate deployments and expired deployment credentials.
