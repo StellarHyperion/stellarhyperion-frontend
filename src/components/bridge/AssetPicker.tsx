@@ -1,8 +1,13 @@
 "use client";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, Check, ChevronRight, Copy, Search } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowUpRight, Check, ChevronRight, Clock3, Copy, Search, Trash2 } from "lucide-react";
 import { parseUnits } from "@hyperion/protocol";
-import { DESTINATIONS, type BridgeRoute, type DestinationKey } from "../../config/testnet";
+import {
+  DESTINATIONS,
+  TESTNET,
+  type BridgeRoute,
+  type DestinationKey,
+} from "../../config/testnet";
 import {
   issuerVerificationLabel,
   MAX_CONVERSION_PATHS,
@@ -11,6 +16,7 @@ import {
   USDC,
   XLM,
   searchAssets,
+  stellarAsset,
   type SourceAsset,
   type WalletAssetSort,
 } from "../../contracts/assets";
@@ -81,6 +87,58 @@ export function CopyableAddress({ value, label }: { value: string; label: string
     </span>
   );
 }
+
+const RECENT_ASSET_LIMIT = 5;
+const RECENT_ASSETS_KEY = `hyperion.recent-source-assets.v1:${TESTNET.networkPassphrase}`;
+
+function readRecentAssets(): SourceAsset[] {
+  const raw = localStorage.getItem(RECENT_ASSETS_KEY);
+  if (!raw) return [];
+  const saved: unknown = JSON.parse(raw);
+  if (
+    !saved ||
+    typeof saved !== "object" ||
+    !("network" in saved) ||
+    saved.network !== TESTNET.networkPassphrase ||
+    !("identities" in saved) ||
+    !Array.isArray(saved.identities)
+  )
+    return [];
+
+  const assets: SourceAsset[] = [];
+  for (const identity of saved.identities) {
+    if (!identity || typeof identity !== "object" || !("code" in identity)) continue;
+    const code = identity.code;
+    const issuer = "issuer" in identity ? identity.issuer : undefined;
+    if (typeof code !== "string" || (issuer !== null && typeof issuer !== "string")) continue;
+    let asset: SourceAsset;
+    if (issuer === null) {
+      if (code !== "XLM") continue;
+      asset = XLM;
+    } else {
+      const id = `${code}:${issuer}`;
+      asset =
+        id === USDC.id
+          ? USDC
+          : {
+              id,
+              code,
+              issuer,
+              verification: "horizon-search",
+              trustline: "not-checked",
+            };
+    }
+    try {
+      stellarAsset(asset);
+    } catch {
+      continue;
+    }
+    if (!assets.some((recent) => recent.id === asset.id)) assets.push(asset);
+    if (assets.length === RECENT_ASSET_LIMIT) break;
+  }
+  return assets;
+}
+
 export function SourceAssetPicker({
   selected,
   balances,
@@ -101,13 +159,50 @@ export function SourceAssetPicker({
   const [query, setQuery] = useState("");
   const [queryVersion, setQueryVersion] = useState(0);
   const [pageLimit, setPageLimit] = useState(25);
-  const [sortOrder, setSortOrder] = useState<WalletAssetSort>("default");
+  const [recentAssets, setRecentAssets] = useState<SourceAsset[]>([]);
+  const [recentStorageError, setRecentStorageError] = useState<string | null>(null);
   const [remote, setRemote] = useState<{
     key: string;
     version: number;
     assets: SourceAsset[];
     error: string | null;
   } | null>(null);
+  useEffect(() => {
+    try {
+      setRecentAssets(readRecentAssets());
+    } catch {
+      setRecentStorageError("Recent assets could not be loaded from this browser.");
+    }
+  }, []);
+  const rememberAsset = (asset: SourceAsset) => {
+    try {
+      stellarAsset(asset);
+      const next = [
+        asset,
+        ...recentAssets.filter((recent) => recent.id !== asset.id),
+      ].slice(0, RECENT_ASSET_LIMIT);
+      localStorage.setItem(
+        RECENT_ASSETS_KEY,
+        JSON.stringify({
+          network: TESTNET.networkPassphrase,
+          identities: next.map(({ code, issuer }) => ({ code, issuer })),
+        }),
+      );
+      setRecentAssets(next);
+      setRecentStorageError(null);
+    } catch {
+      setRecentStorageError("Recent assets could not be saved in this browser.");
+    }
+  };
+  const clearRecentAssets = () => {
+    try {
+      localStorage.removeItem(RECENT_ASSETS_KEY);
+      setRecentAssets([]);
+      setRecentStorageError(null);
+    } catch {
+      setRecentStorageError("Recent asset history could not be cleared in this browser.");
+    }
+  };
   useEffect(() => {
     if (!query.trim()) return;
     const controller = new AbortController();
@@ -144,11 +239,20 @@ export function SourceAssetPicker({
   const rawAssets = query.trim()
     ? settledRemote?.assets ?? []
     : defaults;
-  // Canonical rows keep one identity per code and issuer, in either arrival order of search
-  // results and wallet holdings. Balances annotate their own row and never create new rows.
-  const assets = useMemo(() => canonicalAssetRows(rawAssets, balances), [rawAssets, balances]);
-  const visibleAssets = assets.slice(0, pageLimit);
-  const hasMore = assets.length > pageLimit;
+  const assets = useMemo(() => {
+    const byIdentity = new Map<string, SourceAsset>();
+    for (const asset of rawAssets) {
+      const identity = `${asset.code}:${asset.issuer ?? "native"}`;
+      if (!byIdentity.has(identity)) byIdentity.set(identity, asset);
+    }
+    return [...byIdentity.values()];
+  }, [rawAssets]);
+  const recentIds = new Set(recentAssets.map((asset) => asset.id));
+  const defaultAssets = query.trim()
+    ? assets
+    : assets.filter((asset) => !recentIds.has(asset.id));
+  const visibleAssets = defaultAssets.slice(0, pageLimit);
+  const hasMore = defaultAssets.length > pageLimit;
   const exhausted = !loading && !hasMore && assets.length > 0;
   useLayoutEffect(() => {
     const identity = focusedAssetIdentity.current;
@@ -197,6 +301,54 @@ export function SourceAssetPicker({
         Non-USDC quotes compare up to {MAX_CONVERSION_PATHS} Horizon paths by exact USDC output.
         Only paths matching the asset identity and requested source amount qualify.
       </p>
+      {!query.trim() && (recentAssets.length > 0 || recentStorageError) && (
+        <section className={styles.recentSection} aria-labelledby="recent-assets-heading">
+          <div className={styles.recentHeading}>
+            <h3 id="recent-assets-heading">
+              <Clock3 size={14} aria-hidden="true" />
+              Recently selected
+            </h3>
+            <button
+              className={styles.clearHistory}
+              type="button"
+              onClick={clearRecentAssets}
+            >
+              <Trash2 size={14} aria-hidden="true" />
+              Clear history
+            </button>
+          </div>
+          {recentStorageError && <p role="alert">{recentStorageError}</p>}
+          <div className={styles.recentList}>
+            {recentAssets.map((asset) => {
+              const identity = balances.find((balance) => balance.id === asset.id) ?? asset;
+              return (
+                <button
+                  className={`${styles.option} ${styles.recentOption}`}
+                  key={asset.id}
+                  type="button"
+                  onClick={() => {
+                    rememberAsset(identity);
+                    onSelect(identity);
+                    onClose();
+                  }}
+                  aria-pressed={selected.id === asset.id}
+                >
+                  <AssetIcon code={asset.code} />
+                  <span>
+                    <strong>{asset.code}</strong>
+                    <small>
+                      {asset.issuer
+                        ? `${asset.issuer.slice(0, 7)}...${asset.issuer.slice(-7)}`
+                        : "Stellar Lumens"}
+                    </small>
+                  </span>
+                  {selected.id === asset.id && <Check size={16} aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
       {pendingRecovery && pendingRecovery.id !== selected.id && (
         <p className={styles.note} role="note">
           Your pending {pendingRecovery.code} conversion keeps its original account and amount.
@@ -214,15 +366,7 @@ export function SourceAssetPicker({
         {remote?.key === query && remote.version === queryVersion && remote.error && (
           <p role="alert">{remote.error}</p>
         )}
-        <p className={styles.listStatus} role="status">
-          {!loading && !settledRemote?.error
-            ? query.trim()
-              ? `${assets.length} matching assets for ${query.trim()}.`
-              : "Showing USDC, XLM and wallet assets."
-            : ""}
-        </p>
-        {settledRemote?.error && <p role="alert">{settledRemote.error}</p>}
-        {!loading && !settledRemote?.error && assets.length === 0 && (
+        {!loading && assets.length === 0 && (query.trim() || recentAssets.length === 0) && (
           <p>No matching assets. Try an exact token code or issuer.</p>
         )}
         {visibleAssets.map(({ asset, walletAsset }) => {
@@ -247,6 +391,7 @@ export function SourceAssetPicker({
                     focusedAssetIdentity.current = null;
                 }}
                 onClick={() => {
+                  rememberAsset(currentAsset);
                   onSelect(currentAsset);
                   onClose();
                 }}
