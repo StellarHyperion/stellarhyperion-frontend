@@ -1245,6 +1245,13 @@ export function Bridge() {
   const runtimeReady =
     runtime.deploymentReady && runtimeSigningAvailable(runtime.capabilities, route);
   const [amount, setAmount] = useState("");
+  const amountInput = useRef<HTMLInputElement>(null);
+  const amountSelection = useRef<{
+    value: string;
+    start: number;
+    end: number;
+    direction: "forward" | "backward" | "none";
+  } | null>(null);
   const [showAmountShortcuts, setShowAmountShortcuts] = useState(false);
   const [recipient, setRecipient] = useState("");
   const [picker, setPicker] = useState<"source" | "destination" | null>(null);
@@ -1282,6 +1289,14 @@ export function Bridge() {
     error: string | null;
     diagnostic: FlowLimitDiagnostic | null;
   } | null>(null);
+  useLayoutEffect(() => {
+    const selection = amountSelection.current;
+    if (!selection) return;
+    amountSelection.current = null;
+    const input = amountInput.current;
+    if (input && document.activeElement === input && input.value === selection.value)
+      input.setSelectionRange(selection.start, selection.end, selection.direction);
+  }, [quoted]);
   const [accounts, setAccounts] = useState<{
     account: string;
     assets: SourceAsset[];
@@ -1544,6 +1559,16 @@ export function Bridge() {
     setQuoted(null);
     clearReview();
   }, [clearReview]);
+  const preserveAmountSelection = useCallback(() => {
+    const input = amountInput.current;
+    if (document.activeElement !== input || !input || input.selectionStart === null) return;
+    amountSelection.current = {
+      value: input.value,
+      start: input.selectionStart,
+      end: input.selectionEnd ?? input.selectionStart,
+      direction: input.selectionDirection ?? "none",
+    };
+  }, []);
 
   useEffect(() => {
     if (!runtime.deploymentUpdateAvailable) return;
@@ -1587,12 +1612,14 @@ export function Bridge() {
       void quoteTrade(destination, activeSource, amount, route)
         .then((value) => {
           if (active && quoteGeneration.current.isCurrent(generation)) {
+            preserveAmountSelection();
             setFeeCooldown(null);
             setQuoted({ key: quoteKey, value, error: null, diagnostic: null });
           }
         })
         .catch((cause: unknown) => {
           if (active && quoteGeneration.current.isCurrent(generation)) {
+            preserveAmountSelection();
             if (cause instanceof FeeUnavailableError)
               setFeeCooldown({ key: quoteKey, until: Date.now() + cause.retryAfterSeconds * 1000 });
             setQuoted({
@@ -1618,6 +1645,7 @@ export function Bridge() {
     amount,
     route,
     quoteKey,
+    preserveAmountSelection,
   ]);
   useEffect(() => {
     const sender = wallet.address;
@@ -2089,6 +2117,7 @@ export function Bridge() {
           <div className={styles.amountRow}>
             <input
               id="send-amount"
+              ref={amountInput}
               aria-label="Amount to send"
               aria-describedby={amountFieldError ? "send-amount-error" : undefined}
               aria-invalid={!!amountFieldError}
