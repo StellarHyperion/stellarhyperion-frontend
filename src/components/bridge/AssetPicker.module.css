@@ -291,6 +291,42 @@
 .copyAddress > span {
   flex-basis: 100%;
 }
+.sortControls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sortLabel {
+  font-family: var(--face-mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+  margin-inline-end: 2px;
+}
+.sortOption {
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 4px 10px;
+  border: 1px solid var(--edge-color-strong);
+  border-radius: 20px;
+  background: var(--surface-panel);
+  color: var(--text-secondary);
+  cursor: pointer;
+  min-block-size: var(--tap-target);
+  transition:
+    background var(--motion-state),
+    border-color var(--motion-state),
+    color var(--motion-state);
+}
+.sortOption[aria-pressed="true"] {
+  background: var(--surface-well);
+  color: var(--text-primary);
+  border-color: var(--leg-origin);
+}
+.sortOption:hover:not([aria-pressed="true"]) {
+  color: var(--text-primary);
+}
 .networks {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
