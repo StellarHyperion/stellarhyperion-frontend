@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { chromium, firefox } from "@playwright/test";
+import { mkdir, readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { chromium, expect, firefox } from "@playwright/test";
 
 // Run a local Next server first. This smoke check performs reads only and never signs.
 const origin = process.env.HYPERION_BROWSER_URL ?? "http://127.0.0.1:3100";
@@ -8,6 +9,8 @@ const engine = process.env.HYPERION_BROWSER ?? "chromium";
 if (engine !== "chromium" && engine !== "firefox")
   throw new Error("Choose chromium or firefox for HYPERION_BROWSER.");
 const executablePath = process.env.HYPERION_BROWSER_EXECUTABLE;
+const artifactDirectory = resolve("artifacts");
+await mkdir(artifactDirectory, { recursive: true });
 const deployment = JSON.parse(
   await readFile(new URL("../src/config/testnet-deployment.json", import.meta.url), "utf8"),
 );
@@ -595,7 +598,7 @@ try {
           recipient: "0x" + "b".repeat(40),
           destination: "sepolia",
           route: 1,
-          bridgeAmount: "123456789012345",
+          bridgeAmount: "170141183460469231731687303715884105728",
           stage: "bridge",
           txHash: "a".repeat(64),
         }),
@@ -613,6 +616,15 @@ try {
       `Transaction hash overlaps its copy control at ${viewport.width}px`,
     );
     const statusAction = recovery.getByRole("button", { name: "Check status" });
+    await expect(recovery.getByText(/invalid recovery bindings/i)).toBeVisible();
+    await expect(statusAction).toBeDisabled();
+    await expect(
+      recovery.getByText("170141183460469231731687303715884105728", { exact: true }),
+    ).toBeVisible();
+    if (viewport.width === 390)
+      await recovery.screenshot({
+        path: resolve(artifactDirectory, "issue-88-invalid-checkpoint.png"),
+      });
     await statusAction.scrollIntoViewIfNeeded();
     const statusBox = await box(statusAction);
     assert.ok(statusBox.height >= 40, "Recovery action below the touch target minimum");

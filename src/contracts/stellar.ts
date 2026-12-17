@@ -36,7 +36,7 @@ import {
   stellarTransactionReadUrls,
   type SupportedLane,
 } from "../config/testnet";
-import { checkpointRecoveryDeploymentMatches, type TransferCheckpoint } from "./checkpoint";
+import { checkpointRecoveryIssue, type TransferCheckpoint } from "./checkpoint";
 import {
   claimSettlementIdentities,
   parseClaimSettlementCheckpoint,
@@ -1500,8 +1500,11 @@ export async function resolveCheckpointTransaction(
   signal?: AbortSignal,
 ): Promise<CheckpointRecoveryResult> {
   if (signal?.aborted) throw new DOMException("Recovery lookup cancelled.", "AbortError");
-  if (!/^[0-9a-f]{64}$/.test(checkpoint.txHash) || !checkpointRecoveryDeploymentMatches(checkpoint))
-    return unknownRecovery("The saved checkpoint does not match the configured Stellar Testnet.");
+  const integrityIssue = checkpointRecoveryIssue(checkpoint);
+  if (!/^[0-9a-f]{64}$/.test(checkpoint.txHash) || integrityIssue)
+    return unknownRecovery(
+      integrityIssue ?? "The saved checkpoint does not match the configured Stellar Testnet.",
+    );
   const lookupSignal = signal
     ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
     : AbortSignal.timeout(15000);
