@@ -153,6 +153,32 @@
   letter-spacing: 0.04em;
   color: var(--text-secondary);
 }
+.assetSection {
+  display: grid;
+  gap: 6px;
+}
+.recentHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.recentHeading .label {
+  margin: 0;
+}
+.recentHeading button {
+  min-block-size: var(--tap-target);
+  border: 0;
+  padding: 4px 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.recentHeading button:hover {
+  color: var(--text-primary);
+}
 .assetChoice {
   display: grid;
   gap: 6px;

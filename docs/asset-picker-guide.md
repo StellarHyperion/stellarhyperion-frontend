@@ -37,7 +37,14 @@ a safe spendable amount, such as the account's reserve or network fee parameters
 mean the wallet has zero tokens, and it does not mean the full total balance is safe to spend.
 Refresh the account data and review the details again before starting a transfer.
 
-## 4. Offline example
+## 4. Recently selected assets
+
+The picker keeps up to five previously selected public asset identities in this browser, scoped to
+the current Stellar network. It saves only the asset code and issuer (or the native XLM identity),
+not balances or wallet data. Use **Clear history** in the picker to remove this list. Clearing
+recent assets does not change or remove any transfer recovery checkpoint.
+
+## 5. Offline example
 
 The screenshot below is a static, offline illustration made only from synthetic test holdings.
 The account fragments and amounts are fictional and do not identify a real wallet.

@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, Check, ChevronRight, Copy, Search } from "lucide-react";
 import { parseUnits } from "@hyperion/protocol";
-import { DESTINATIONS, type BridgeRoute, type DestinationKey } from "../../config/testnet";
+import { StrKey } from "@stellar/stellar-sdk";
+import { DESTINATIONS, TESTNET, type BridgeRoute, type DestinationKey } from "../../config/testnet";
 import {
   issuerVerificationLabel,
   MAX_CONVERSION_PATHS,
@@ -15,6 +16,66 @@ import {
 import { errorMessage } from "../../contracts";
 import styles from "./AssetPicker.module.css";
 import { Dialog } from "../common/Dialog";
+
+const RECENT_ASSET_HISTORY_LIMIT = 5;
+const RECENT_ASSET_HISTORY_KEY = `hyperion.recent-assets.v1:${encodeURIComponent(TESTNET.networkPassphrase)}`;
+
+interface RecentAssetIdentity {
+  code: string;
+  issuer: string | null;
+}
+
+function isRecentAssetIdentity(value: unknown): value is RecentAssetIdentity {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const identity = value as Record<string, unknown>;
+  if (typeof identity.code !== "string" || !/^[A-Za-z0-9]{1,12}$/.test(identity.code)) return false;
+  if (identity.issuer === null) return identity.code === "XLM";
+  return typeof identity.issuer === "string" && StrKey.isValidEd25519PublicKey(identity.issuer);
+}
+
+function recentAssetFromIdentity(identity: RecentAssetIdentity): SourceAsset {
+  return {
+    id: identity.issuer ? `${identity.code}:${identity.issuer}` : "native",
+    code: identity.code,
+    issuer: identity.issuer,
+    verification: "local-history",
+    trustline: identity.issuer ? "not-checked" : "native",
+  };
+}
+
+function readRecentAssets(): { assets: SourceAsset[]; error: string | null } {
+  try {
+    const raw = window.localStorage.getItem(RECENT_ASSET_HISTORY_KEY);
+    if (!raw) return { assets: [], error: null };
+    const stored: unknown = JSON.parse(raw);
+    if (!stored || typeof stored !== "object" || Array.isArray(stored))
+      return { assets: [], error: null };
+    const history = stored as Record<string, unknown>;
+    if (
+      history.version !== 1 ||
+      history.network !== TESTNET.networkPassphrase ||
+      !Array.isArray(history.assets)
+    )
+      return { assets: [], error: null };
+    const assets: SourceAsset[] = [];
+    for (const identity of history.assets) {
+      if (!isRecentAssetIdentity(identity)) continue;
+      const asset = recentAssetFromIdentity(identity);
+      if (!assets.some((recent) => recent.id === asset.id)) assets.push(asset);
+      if (assets.length === RECENT_ASSET_HISTORY_LIMIT) break;
+    }
+    return { assets, error: null };
+  } catch {
+    return { assets: [], error: "Recent assets could not be loaded from this browser." };
+  }
+}
+
+function recentIdentityFor(asset: SourceAsset): RecentAssetIdentity | null {
+  const identity = { code: asset.code, issuer: asset.issuer };
+  if (!isRecentAssetIdentity(identity)) return null;
+  const expectedId = identity.issuer ? `${identity.code}:${identity.issuer}` : "native";
+  return asset.id === expectedId ? identity : null;
+}
 
 export function AssetIcon({ code, network = false }: { code: string; network?: boolean }) {
   return (
@@ -96,12 +157,19 @@ export function SourceAssetPicker({
   const [query, setQuery] = useState("");
   const [queryVersion, setQueryVersion] = useState(0);
   const [pageLimit, setPageLimit] = useState(25);
+  const [recentAssets, setRecentAssets] = useState<SourceAsset[]>([]);
+  const [recentAssetsError, setRecentAssetsError] = useState<string | null>(null);
   const [remote, setRemote] = useState<{
     key: string;
     version: number;
     assets: SourceAsset[];
     error: string | null;
   } | null>(null);
+  useEffect(() => {
+    const history = readRecentAssets();
+    setRecentAssets(history.assets);
+    setRecentAssetsError(history.error);
+  }, []);
   useEffect(() => {
     if (!query.trim()) return;
     const controller = new AbortController();
@@ -143,6 +211,142 @@ export function SourceAssetPicker({
   const visibleAssets = assets.slice(0, pageLimit);
   const hasMore = assets.length > pageLimit;
   const exhausted = !loading && !hasMore && assets.length > 0;
+  const recentIds = new Set(recentAssets.map((asset) => asset.id));
+  const recentChoices = recentAssets.map(
+    (asset) => balances.find((balance) => balance.id === asset.id) ?? asset,
+  );
+  const regularAssets = !query.trim() ? assets.filter((asset) => !recentIds.has(asset.id)) : assets;
+  const visibleRegularAssets = regularAssets.slice(0, pageLimit);
+  const hasMoreRegularAssets = regularAssets.length > pageLimit;
+  const regularAssetsExhausted = !loading && !hasMoreRegularAssets && regularAssets.length > 0;
+  const selectAsset = (asset: SourceAsset) => {
+    const identity = recentIdentityFor(asset);
+    if (identity) {
+      const next = [
+        recentAssetFromIdentity(identity),
+        ...recentAssets.filter((recent) => recent.id !== asset.id),
+      ].slice(0, RECENT_ASSET_HISTORY_LIMIT);
+      setRecentAssets(next);
+      try {
+        window.localStorage.setItem(
+          RECENT_ASSET_HISTORY_KEY,
+          JSON.stringify({
+            version: 1,
+            network: TESTNET.networkPassphrase,
+            assets: next.map(({ code, issuer }) => ({ code, issuer })),
+          }),
+        );
+        setRecentAssetsError(null);
+      } catch {
+        setRecentAssetsError("Recent assets could not be saved in this browser.");
+      }
+    }
+    onSelect(asset);
+    onClose();
+  };
+  const clearRecentAssets = () => {
+    try {
+      window.localStorage.removeItem(RECENT_ASSET_HISTORY_KEY);
+      setRecentAssets([]);
+      setRecentAssetsError(null);
+    } catch {
+      setRecentAssetsError("Recent asset history could not be cleared from this browser.");
+    }
+  };
+  const renderAsset = (asset: SourceAsset) => {
+    const walletAsset = balances.find((balance) => balance.id === asset.id);
+    const currentAsset = walletAsset ?? asset;
+    const hasLiabilities =
+      walletAsset?.sellingLiabilities && parseUnits(walletAsset.sellingLiabilities, 7) > 0n;
+    // Native XLM always carries a live protocol reserve, independent of selling
+    // liabilities, so its spendable figure is shown whenever it is known.
+    const showSpendable = asset.id === XLM.id || hasLiabilities;
+    return (
+      <div className={styles.assetChoice} key={asset.id}>
+        <button
+          className={styles.option}
+          type="button"
+          onClick={() => selectAsset(currentAsset)}
+          aria-pressed={selected.id === asset.id}
+        >
+          <AssetIcon code={asset.code} />
+          <span>
+            <strong>{asset.code}</strong>
+            <small>
+              {asset.id === USDC.id
+                ? "Circle USDC"
+                : asset.issuer
+                  ? `${asset.issuer.slice(0, 7)}...${asset.issuer.slice(-7)}`
+                  : "Stellar Lumens"}
+            </small>
+          </span>
+          <span className={styles.balance}>
+            {walletAsset
+              ? showSpendable
+                ? (walletAsset.available ?? "Spendable unavailable")
+                : walletAsset.balance
+              : undefined}
+            {selected.id === asset.id && <Check size={16} aria-hidden="true" />}
+          </span>
+        </button>
+        <details className={styles.issuerDetails}>
+          <summary>
+            {asset.issuer ? "Inspect issuer and trustline" : "Inspect asset identity"}
+          </summary>
+          <dl>
+            <div>
+              <dt>Issuer</dt>
+              <dd>
+                {currentAsset.issuer ? (
+                  <CopyableAddress value={currentAsset.issuer} label="asset issuer" />
+                ) : (
+                  "None. This is native XLM."
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Issuer source</dt>
+              <dd>{issuerVerificationLabel(currentAsset)}</dd>
+            </div>
+            <div>
+              <dt>Trustline</dt>
+              <dd>{trustlineLabel(currentAsset)}</dd>
+            </div>
+            {walletAsset?.balance && (
+              <div>
+                <dt>Total balance</dt>
+                <dd>{walletAsset.balance}</dd>
+              </div>
+            )}
+            {hasLiabilities && walletAsset.sellingLiabilities && (
+              <div>
+                <dt>Held in open offers</dt>
+                <dd>{walletAsset.sellingLiabilities}</dd>
+              </div>
+            )}
+            {asset.id === XLM.id && (
+              <div>
+                <dt>Minimum reserve</dt>
+                <dd>
+                  {walletAsset?.nativeMinimumReserve ??
+                    "Unavailable; reserve data could not be confirmed."}
+                </dd>
+              </div>
+            )}
+            {showSpendable && (
+              <div>
+                <dt>Spendable estimate</dt>
+                <dd>
+                  {walletAsset?.available ??
+                    "Unavailable; current reserve and fee data could not be confirmed."}
+                </dd>
+              </div>
+            )}
+          </dl>
+        </details>
+      </div>
+    );
+  };
   return (
     <Dialog title="Choose a token" onClose={onClose}>
       <label className={styles.search}>
@@ -176,112 +380,31 @@ export function SourceAssetPicker({
             ? "Searching Stellar assets..."
             : query.trim()
               ? `${assets.length} matching assets for ${query.trim()}.`
-              : "Showing USDC, XLM and wallet assets."}
+              : "Showing recent assets, USDC, XLM and wallet assets."}
         </p>
+        {recentAssetsError && <p role="alert">{recentAssetsError}</p>}
         {remote?.key === query && remote.version === queryVersion && remote.error && (
           <p role="alert">{remote.error}</p>
+        )}
+        {!query.trim() && recentChoices.length > 0 && (
+          <section className={styles.assetSection} aria-label="Recently selected assets">
+            <div className={styles.recentHeading}>
+              <p className={styles.label}>Recently selected</p>
+              <button type="button" onClick={clearRecentAssets}>
+                Clear history
+              </button>
+            </div>
+            {recentChoices.map(renderAsset)}
+          </section>
         )}
         {!loading && assets.length === 0 && (
           <p>No matching assets. Try an exact token code or issuer.</p>
         )}
-        {visibleAssets.map((asset) => {
-          const walletAsset = balances.find((balance) => balance.id === asset.id);
-          const currentAsset = walletAsset ?? asset;
-          const hasLiabilities =
-            walletAsset?.sellingLiabilities && parseUnits(walletAsset.sellingLiabilities, 7) > 0n;
-          // Native XLM always carries a live protocol reserve, independent of selling
-          // liabilities, so its spendable figure is shown whenever it is known.
-          const showSpendable = asset.id === XLM.id || hasLiabilities;
-          return (
-            <div className={styles.assetChoice} key={asset.id}>
-              <button
-                className={styles.option}
-                type="button"
-                onClick={() => {
-                  onSelect(currentAsset);
-                  onClose();
-                }}
-                aria-pressed={selected.id === asset.id}
-              >
-                <AssetIcon code={asset.code} />
-                <span>
-                  <strong>{asset.code}</strong>
-                  <small>
-                    {asset.id === USDC.id
-                      ? "Circle USDC"
-                      : asset.issuer
-                        ? `${asset.issuer.slice(0, 7)}...${asset.issuer.slice(-7)}`
-                        : "Stellar Lumens"}
-                  </small>
-                </span>
-                <span className={styles.balance}>
-                  {walletAsset
-                    ? showSpendable
-                      ? (walletAsset.available ?? "Spendable unavailable")
-                      : walletAsset.balance
-                    : undefined}
-                  {selected.id === asset.id && <Check size={16} aria-hidden="true" />}
-                </span>
-              </button>
-              <details className={styles.issuerDetails}>
-                <summary>
-                  {asset.issuer ? "Inspect issuer and trustline" : "Inspect asset identity"}
-                </summary>
-                <dl>
-                  <div>
-                    <dt>Issuer</dt>
-                    <dd>
-                      {currentAsset.issuer ? (
-                        <CopyableAddress value={currentAsset.issuer} label="asset issuer" />
-                      ) : (
-                        "None. This is native XLM."
-                      )}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Issuer source</dt>
-                    <dd>{issuerVerificationLabel(currentAsset)}</dd>
-                  </div>
-                  <div>
-                    <dt>Trustline</dt>
-                    <dd>{trustlineLabel(currentAsset)}</dd>
-                  </div>
-                  {walletAsset?.balance && (
-                    <div>
-                      <dt>Total balance</dt>
-                      <dd>{walletAsset.balance}</dd>
-                    </div>
-                  )}
-                  {hasLiabilities && walletAsset.sellingLiabilities && (
-                    <div>
-                      <dt>Held in open offers</dt>
-                      <dd>{walletAsset.sellingLiabilities}</dd>
-                    </div>
-                  )}
-                  {asset.id === XLM.id && (
-                    <div>
-                      <dt>Minimum reserve</dt>
-                      <dd>
-                        {walletAsset?.nativeMinimumReserve ??
-                          "Unavailable; reserve data could not be confirmed."}
-                      </dd>
-                    </div>
-                  )}
-                  {showSpendable && (
-                    <div>
-                      <dt>Spendable estimate</dt>
-                      <dd>
-                        {walletAsset?.available ??
-                          "Unavailable; current reserve and fee data could not be confirmed."}
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-              </details>
-            </div>
-          );
-        })}
-        {hasMore && (
+        {!query.trim() && regularAssets.length > 0 && (
+          <p className={styles.label}>USDC, XLM and wallet assets</p>
+        )}
+        {visibleRegularAssets.map(renderAsset)}
+        {hasMoreRegularAssets && (
           <button
             type="button"
             onClick={() => {
@@ -291,7 +414,9 @@ export function SourceAssetPicker({
             Load more assets
           </button>
         )}
-        {exhausted && <p role="status">All matching assets are shown.</p>}
+        {(query.trim() ? exhausted : regularAssetsExhausted) && (
+          <p role="status">All matching assets are shown.</p>
+        )}
       </div>
       <p className={styles.note}>
         Token symbols can repeat. Verify the issuer before choosing an asset. Testnet tokens have no
