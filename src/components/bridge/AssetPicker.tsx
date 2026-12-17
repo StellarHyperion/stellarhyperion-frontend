@@ -6,11 +6,13 @@ import { DESTINATIONS, type BridgeRoute, type DestinationKey } from "../../confi
 import {
   issuerVerificationLabel,
   MAX_CONVERSION_PATHS,
+  sortWalletAssets,
   trustlineLabel,
   USDC,
   XLM,
   searchAssets,
   type SourceAsset,
+  type WalletAssetSort,
 } from "../../contracts/assets";
 import { errorMessage } from "../../contracts";
 import { assetIdentityKey, canonicalAssetRows } from "../../lib/asset-rows";
@@ -97,11 +99,7 @@ export function SourceAssetPicker({
   const [query, setQuery] = useState("");
   const [queryVersion, setQueryVersion] = useState(0);
   const [pageLimit, setPageLimit] = useState(25);
-  const [inspected, setInspected] = useState<{
-    asset: SourceAsset;
-    hasLiabilities: boolean;
-    showSpendable: boolean;
-  } | null>(null);
+  const [sortOrder, setSortOrder] = useState<WalletAssetSort>("default");
   const [remote, setRemote] = useState<{
     key: string;
     version: number;
@@ -133,8 +131,14 @@ export function SourceAssetPicker({
     remote?.key === query && remote.version === queryVersion ? remote : null;
   const loading = !!query.trim() && !settledRemote;
   const defaults = [
-    ...new Map([USDC, XLM, ...balances].map((asset) => [asset.id, asset])).values(),
-  ];
+    USDC,
+    XLM,
+    ...sortWalletAssets(
+      balances.filter((a) => a.id !== USDC.id && a.id !== XLM.id),
+      sortOrder,
+    ),
+    ...balances.filter((a) => a.id === USDC.id || a.id === XLM.id),
+  ].filter((asset, index, all) => all.findIndex((other) => other.id === asset.id) === index);
   const rawAssets = query.trim()
     ? settledRemote?.assets ?? []
     : defaults;
@@ -159,6 +163,24 @@ export function SourceAssetPicker({
           }}
         />
       </label>
+      {!query.trim() && (
+        <div className={styles.sortControls} role="group" aria-label="Sort wallet assets">
+          <span className={styles.sortLabel}>Sort</span>
+          {(["default", "alpha", "balance"] as const).map((order) => (
+            <button
+              key={order}
+              type="button"
+              className={styles.sortOption}
+              aria-pressed={sortOrder === order}
+              onClick={() => {
+                setSortOrder(order);
+              }}
+            >
+              {order === "default" ? "Default" : order === "alpha" ? "A-Z" : "Balance"}
+            </button>
+          ))}
+        </div>
+      )}
       <p className={styles.note}>
         Stellar Testnet. The number on an asset row is its spendable estimate when one is available;
         open-offer liabilities and native XLM reserves can make it lower than the total balance.
