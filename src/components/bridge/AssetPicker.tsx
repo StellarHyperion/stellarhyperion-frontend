@@ -461,37 +461,47 @@ export function DestinationPicker({
   onClose: () => void;
 }) {
   const [chain, setChain] = useState(destination);
+  const selectedDestination = DESTINATIONS.find((item) => item.key === chain);
+  const cctpAvailable = selectedDestination?.routes.includes(0) ?? false;
+  const itsAvailable = selectedDestination?.routes.includes(1) ?? false;
   return (
     <Dialog title="Choose a destination" onClose={onClose}>
       <p className={styles.label}>NETWORK</p>
       <div className={styles.networks}>
-        {DESTINATIONS.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            className={styles.network}
-            disabled={!item.routes.includes(0)}
-            aria-pressed={chain === item.key}
-            onClick={() => {
-              setChain(item.key);
-            }}
-          >
-            <AssetIcon
-              code={item.key === "sepolia" ? "ETH" : item.key === "base-sepolia" ? "BA" : "AR"}
-              network
-            />
-            <span>
-              {item.name}
-              <small>Testnet</small>
-            </span>
-            {chain === item.key && <Check size={15} aria-hidden="true" />}
-          </button>
-        ))}
+        {DESTINATIONS.map((item) => {
+          const available = item.routes.includes(0);
+          const currentChoice = chain === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              className={styles.network}
+              disabled={!available}
+              aria-pressed={currentChoice}
+              onClick={() => {
+                setChain(item.key);
+              }}
+            >
+              <AssetIcon
+                code={item.key === "sepolia" ? "ETH" : item.key === "base-sepolia" ? "BA" : "AR"}
+                network
+              />
+              <span>
+                {item.name}
+                <small>Testnet</small>
+                <small>{currentChoice ? "Current choice" : "Alternative"}</small>
+                <small>{available ? "Available" : "Unavailable"}</small>
+              </span>
+              {currentChoice && <Check size={15} aria-hidden="true" />}
+            </button>
+          );
+        })}
       </div>
       <p className={styles.label}>RECEIVE ASSET AND BRIDGE</p>
       <button
         className={styles.option}
         type="button"
+        disabled={!cctpAvailable}
         onClick={() => {
           onSelect(chain, 0);
           onClose();
@@ -502,13 +512,17 @@ export function DestinationPicker({
         <span>
           <strong>USDC</strong>
           <small>Circle CCTP delivers native USDC, distinct from ITS</small>
+          <small>
+            {chain === destination && route === 0 ? "Current choice" : "Alternative"}
+          </small>
+          <small>{cctpAvailable ? "Available" : "Unavailable"}</small>
         </span>
         <ArrowUpRight size={18} aria-hidden="true" />
       </button>
       <button
         className={styles.option}
         type="button"
-        disabled={!DESTINATIONS.find((item) => item.key === chain)?.routes.includes(1)}
+        disabled={!itsAvailable}
         onClick={() => {
           onSelect(chain, 1);
           onClose();
@@ -523,6 +537,10 @@ export function DestinationPicker({
               ? "Axelar ITS representation, distinct from native Circle USDC"
               : "Axelar ITS is configured for Sepolia"}
           </small>
+          <small>
+            {chain === destination && route === 1 ? "Current choice" : "Alternative"}
+          </small>
+          <small>{itsAvailable ? "Available" : "Unavailable"}</small>
         </span>
         <ChevronRight size={18} aria-hidden="true" />
       </button>
