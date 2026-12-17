@@ -14,40 +14,57 @@ function evidenceLink(stage: EvidenceStage): string {
   return "View candidate provider reference (not verified)";
 }
 
+function formatObservedAt(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
+  return date.toISOString();
+}
+
 export function EvidenceTimeline({ transfer }: EvidenceTimelineProps): ReactElement {
   return (
     <section aria-label="Source and destination evidence" className={styles.timelineSection}>
       <h3 className={styles.title}>Evidence timeline</h3>
       <ol className={styles.timeline}>
-        {getEvidenceTimeline(transfer).map((stage) => (
-          <li key={stage.key} className={`${styles.stage} ${styles[stage.status]}`}>
-            <span className={styles.marker} aria-hidden="true" />
-            <div className={styles.content}>
-              <div className={styles.heading}>
-                <span className={styles.label}>{stage.label}</span>
-                <span className={styles.status}>{stage.status}</span>
+        {getEvidenceTimeline(transfer).map((stage) => {
+          const observedAt = formatObservedAt(stage.observedAt);
+          return (
+            <li key={stage.key} className={`${styles.stage} ${styles[stage.status]}`}>
+              <span className={styles.marker} aria-hidden="true" />
+              <div className={styles.content}>
+                <div className={styles.heading}>
+                  <span className={styles.label}>{stage.label}</span>
+                  <span className={styles.status}>{stage.status}</span>
+                </div>
+                <div className={styles.detail}>
+                  {stage.detail}
+                  {stage.href && (
+                    <>
+                      {" "}
+                      <a
+                        className={styles.link}
+                        href={stage.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-evidence-link={stage.linkKind ?? "candidate"}
+                      >
+                        {stage.linkLabel ?? evidenceLink(stage)}
+                      </a>
+                    </>
+                  )}
+                  <p>
+                    Observed at (UTC):{" "}
+                    {observedAt ? (
+                      <time dateTime={observedAt}>{observedAt}</time>
+                    ) : (
+                      "Timestamp unavailable."
+                    )}
+                  </p>
+                </div>
               </div>
-              <div className={styles.detail}>
-                {stage.detail}
-                {stage.href && (
-                  <>
-                    {" "}
-                    <a
-                      className={styles.link}
-                      href={stage.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      data-evidence-link={stage.linkKind ?? "candidate"}
-                    >
-                      {stage.linkLabel ?? evidenceLink(stage)}
-                    </a>
-                  </>
-                )}
-                {stage.observedAt && <p>Observed {new Date(stage.observedAt).toLocaleString()}.</p>}
-              </div>
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ol>
       <EvidenceProofDrawer key={`${transfer.id}:${transfer.origin.txHash}`} transfer={transfer} />
     </section>

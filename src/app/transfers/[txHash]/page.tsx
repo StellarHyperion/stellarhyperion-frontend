@@ -100,188 +100,233 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
 
   return (
     <Column>
-      <Link href={backHref}>Back to transfer history</Link>
-      <h1 className="display">Transaction status</h1>
-      <p className="mono" style={{ overflowWrap: "anywhere", userSelect: "text" }}>
-        {txHash}
-      </p>
-      {(loading || refreshing) && <p role="status">Checking fresh chain and indexer status...</p>}
-      {error && (
-        <>
-          <p role="alert">Source lookup is unavailable: {error}</p>
-          <a
-            href={getExplorerUrl("stellar-testnet", "tx", txHash)}
-            target="_blank"
-            rel="noopener noreferrer"
+      <div className={styles.receipt} data-print-receipt>
+        <div className={styles.receiptActions}>
+          <Link className={styles.noPrint} href={backHref}>
+            Back to transfer history
+          </Link>
+          <button
+            type="button"
+            className={`${styles.readAction} ${styles.noPrint}`}
+            onClick={() => window.print()}
           >
-            Check the source on Stellar Explorer
-          </a>
-        </>
-      )}
-      {origin && (
-        <section className={styles.legPanel} aria-label="Stellar transaction status">
-          <h2>Stellar transaction</h2>
-          <p role="status">
-            {origin.status === "confirmed"
-              ? "Confirmed on Stellar Testnet."
-              : origin.status === "failed"
-                ? "Failed on Stellar. No transfer was dispatched."
-                : "Outcome unknown from the RPC. Check this hash before submitting again."}
-          </p>
-          {origin.reason && <p>{origin.reason}</p>}
-          <a
-            href={getExplorerUrl("stellar-testnet", "tx", txHash)}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            View on Stellar Explorer
-          </a>
-        </section>
-      )}
-      {indexerError && (
-        <p role="status">{indexerError} Destination delivery cannot be verified here.</p>
-      )}
-      {!loading && (error !== null || indexerError !== null || !record) && (
-        <button
-          type="button"
-          className={styles.readAction}
-          onClick={() => {
-            setLoading(true);
-            setRetry((value) => value + 1);
-          }}
-        >
-          Retry read-only status lookup
-        </button>
-      )}
-      {!loading && !record && !indexerError && (
-        <p>
-          The indexer has not recorded this transfer yet. This is not proof that the source
-          transaction is absent. Source confirmation alone does not verify destination delivery.
+            Print receipt
+          </button>
+        </div>
+        <h1 className="display">Public transfer receipt</h1>
+        <p className="mono" style={{ overflowWrap: "anywhere", userSelect: "text" }}>
+          {txHash}
         </p>
-      )}
-      {record && (
-        <section className={styles.legPanel} aria-label="Indexed transfer status">
-          <h2>{getRouteName(record.route)}</h2>
-          <p role="status">Status: {getEvidenceAwareStage(record)}</p>
-          <p role="status">Delivery proof: {deliveryProofState(record, origin)}</p>
-          <EvidenceTimeline transfer={record} />
-          <p>
-            Sent from {record.origin.chain} to {record.destination.chain}
-          </p>
-          <p style={{ overflowWrap: "anywhere" }}>
-            Destination token:{" "}
-            {formatTokenIdentity(
-              record.destination.token,
-              record.destination.symbol,
-              record.destination.decimals,
-              record.destination.representation,
-            )}
-          </p>
-          <p>
-            Bridged before relay fees:{" "}
-            {formatTokenAmount(record.origin.netAmount, record.origin.decimals)}{" "}
-            {record.origin.symbol ?? "token"}. Fee:{" "}
-            {formatTokenAmount(record.origin.fee, record.origin.decimals)}{" "}
-            {record.origin.symbol ?? "token"}.
-          </p>
-          {hasVerifiedDestinationEvidence(record) && record.destination.amount && (
-            <p>
-              Actual received:{" "}
-              {formatTokenAmount(record.destination.amount, record.destination.decimals)}{" "}
-              {record.destination.symbol ?? "token"}. The source net and quote minimum are separate
-              values.
+        {(loading || refreshing) && <p role="status">Checking fresh chain and indexer status...</p>}
+        {error && (
+          <>
+            <p role="alert">Source lookup is unavailable: {error}</p>
+            <a
+              href={getExplorerUrl("stellar-testnet", "tx", txHash)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Check the source on Stellar Explorer
+            </a>
+          </>
+        )}
+        {origin && (
+          <section className={styles.legPanel} aria-label="Stellar transaction status">
+            <h2>Stellar transaction</h2>
+            <p role="status">
+              {origin.status === "confirmed"
+                ? "Confirmed on Stellar Testnet."
+                : origin.status === "failed"
+                  ? "Failed on Stellar. No transfer was dispatched."
+                  : "Outcome unknown from the RPC. Check this hash before submitting again."}
             </p>
-          )}
-          <p style={{ overflowWrap: "anywhere" }}>Recipient: {record.destination.recipient}</p>
-          {record.proofRevision && record.proofRevision.status !== "valid" && (
-            <section aria-label="Proof revision notice">
-              <p role="status">
-                Destination evidence was {record.proofRevision.status}; this is a proof revision,
-                not a second source transfer.
-              </p>
-              {record.proofRevision.previousTxHash && (
-                <a
-                  href={getExplorerUrl(
-                    record.destination.chain,
-                    "tx",
-                    record.proofRevision.previousTxHash,
-                  )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Inspect candidate original destination reference (not verified)
-                </a>
+            {origin.reason && <p>{origin.reason}</p>}
+            <a
+              href={getExplorerUrl("stellar-testnet", "tx", txHash)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              View on Stellar Explorer
+            </a>
+          </section>
+        )}
+        {indexerError && (
+          <p role="status">
+            {indexerError} Indexed source and destination timestamps and amounts are unavailable.
+            Destination delivery cannot be verified here.
+          </p>
+        )}
+        {!loading && (error !== null || indexerError !== null || !record) && (
+          <button
+            type="button"
+            className={`${styles.readAction} ${styles.noPrint}`}
+            onClick={() => {
+              setLoading(true);
+              setRetry((value) => value + 1);
+            }}
+          >
+            Retry read-only status lookup
+          </button>
+        )}
+        {!loading && !record && !indexerError && (
+          <p>
+            The indexer has not recorded this transfer yet. Source and destination timestamps and
+            indexed amounts are unavailable. This is not proof that the source transaction is
+            absent, and source confirmation alone does not verify destination delivery.
+          </p>
+        )}
+        {record && (
+          <section className={styles.legPanel} aria-label="Indexed transfer status">
+            <h2>{getRouteName(record.route)}</h2>
+            <p role="status">Status: {getEvidenceAwareStage(record)}</p>
+            <p role="status">Delivery proof: {deliveryProofState(record, origin)}</p>
+            <EvidenceTimeline transfer={record} />
+            <p>
+              Sent from {record.origin.chain} to {record.destination.chain}
+            </p>
+            <p style={{ overflowWrap: "anywhere" }}>
+              Destination token:{" "}
+              {formatTokenIdentity(
+                record.destination.token,
+                record.destination.symbol,
+                record.destination.decimals,
+                record.destination.representation,
               )}
-              {record.proofRevision.replacementTxHash && (
-                <a
-                  href={getExplorerUrl(
-                    record.destination.chain,
-                    "tx",
-                    record.proofRevision.replacementTxHash,
-                  )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Inspect candidate replacement destination reference (not verified)
-                </a>
-              )}
-              {record.proofRevision.reason && <p>{record.proofRevision.reason}</p>}
-            </section>
-          )}
-          {record.rail?.railStatus && <p>Rail reports: {record.rail.railStatus}</p>}
-          {record.destination.txHash && (
-            <>
-              {!hasVerifiedDestinationEvidence(record) && (
-                <p>
-                  Candidate destination reference only. Matching delivery evidence is not verified.
+            </p>
+            <dl className={styles.amounts} aria-label="Transfer amounts">
+              <div>
+                <dt>Source amount before fee</dt>
+                <dd>
+                  {formatTokenAmount(record.origin.grossAmount, record.origin.decimals)}{" "}
+                  {record.origin.symbol?.trim() || "token"}
+                </dd>
+              </div>
+              <div>
+                <dt>Source relay fee</dt>
+                <dd>
+                  {formatTokenAmount(record.origin.fee, record.origin.decimals)}{" "}
+                  {record.origin.symbol?.trim() || "token"}
+                </dd>
+              </div>
+              <div>
+                <dt>Source amount after fee</dt>
+                <dd>
+                  {formatTokenAmount(record.origin.netAmount, record.origin.decimals)}{" "}
+                  {record.origin.symbol?.trim() || "token"}
+                </dd>
+              </div>
+              <div>
+                <dt>
+                  {hasVerifiedDestinationEvidence(record)
+                    ? "Verified destination amount received"
+                    : "Destination amount (not verified)"}
+                </dt>
+                <dd>
+                  {record.destination.amount
+                    ? `${formatTokenAmount(record.destination.amount, record.destination.decimals)} ${record.destination.symbol?.trim() || "token"}`
+                    : "Unavailable"}
+                  {!hasVerifiedDestinationEvidence(record) && record.destination.amount
+                    ? " — candidate only; matching delivery evidence is not verified"
+                    : ""}
+                </dd>
+              </div>
+            </dl>
+            <p>
+              Source net amount and quote minimum are separate values. Destination amounts are only
+              confirmed when matching delivery evidence is verified.
+            </p>
+            <p style={{ overflowWrap: "anywhere" }}>Recipient: {record.destination.recipient}</p>
+            {record.proofRevision && record.proofRevision.status !== "valid" && (
+              <section aria-label="Proof revision notice">
+                <p role="status">
+                  Destination evidence was {record.proofRevision.status}; this is a proof revision,
+                  not a second source transfer.
                 </p>
-              )}
-              <a
-                href={getExplorerUrl(record.destination.chain, "tx", record.destination.txHash)}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-evidence-link={
-                  hasVerifiedDestinationEvidence(record) ? "verified" : "candidate"
-                }
-              >
-                {destinationTransactionLinkLabel(record)}
-              </a>
-            </>
-          )}
-          {record.claim ? (
-            <div aria-label="Claim recovery">
-              <p>
-                Claim number: <strong>{record.claim.id}</strong>
-              </p>
-              <p>
-                {record.claim.settled
-                  ? "The indexer reports this claim as settled. The claim record is not re-read on chain here."
-                  : `The indexer reports a claim on the ${record.destination.chain} router for the recorded recipient. Verify its current on-chain state before relying on this status.`}
-              </p>
-              {!record.claim.settled &&
-                (indexerFresh &&
-                !refreshing &&
-                !indexerError &&
-                record.claim.deployment?.chain === STELLAR_DEPLOYMENT.chain &&
-                record.claim.deployment.router === STELLAR_DEPLOYMENT.router &&
-                record.claim.deployment.revision === STELLAR_DEPLOYMENT.wasmHash ? (
-                  <Link href="/#claim-recovery">Recover Stellar claim {record.claim.id}</Link>
-                ) : (
+                {record.proofRevision.previousTxHash && (
+                  <a
+                    href={getExplorerUrl(
+                      record.destination.chain,
+                      "tx",
+                      record.proofRevision.previousTxHash,
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Inspect candidate original destination reference (not verified)
+                  </a>
+                )}
+                {record.proofRevision.replacementTxHash && (
+                  <a
+                    href={getExplorerUrl(
+                      record.destination.chain,
+                      "tx",
+                      record.proofRevision.replacementTxHash,
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Inspect candidate replacement destination reference (not verified)
+                  </a>
+                )}
+                {record.proofRevision.reason && <p>{record.proofRevision.reason}</p>}
+              </section>
+            )}
+            {record.rail?.railStatus && <p>Rail reports: {record.rail.railStatus}</p>}
+            {record.destination.txHash && (
+              <>
+                {!hasVerifiedDestinationEvidence(record) && (
                   <p>
-                    This claim is read-only here because its chain, router, or deployment revision
-                    is not supported by this app. Open it on the original verified deployment.
+                    Candidate destination reference only. Matching delivery evidence is not
+                    verified.
                   </p>
-                ))}
-            </div>
-          ) : (
-            <p>
-              {hasVerifiedDestinationEvidence(record)
-                ? "No recovery claim. This transfer was delivered to the destination wallet."
-                : "No recovery claim has been recorded for this transfer. A pending transfer does not automatically create a claim."}
-            </p>
-          )}
-        </section>
-      )}
+                )}
+                <a
+                  href={getExplorerUrl(record.destination.chain, "tx", record.destination.txHash)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-evidence-link={
+                    hasVerifiedDestinationEvidence(record) ? "verified" : "candidate"
+                  }
+                >
+                  {destinationTransactionLinkLabel(record)}
+                </a>
+              </>
+            )}
+            {record.claim ? (
+              <div aria-label="Claim recovery">
+                <p>
+                  Claim number: <strong>{record.claim.id}</strong>
+                </p>
+                <p>
+                  {record.claim.settled
+                    ? "The indexer reports this claim as settled. The claim record is not re-read on chain here."
+                    : `The indexer reports a claim on the ${record.destination.chain} router for the recorded recipient. Verify its current on-chain state before relying on this status.`}
+                </p>
+                {!record.claim.settled &&
+                  (indexerFresh &&
+                  !refreshing &&
+                  !indexerError &&
+                  record.claim.deployment?.chain === STELLAR_DEPLOYMENT.chain &&
+                  record.claim.deployment.router === STELLAR_DEPLOYMENT.router &&
+                  record.claim.deployment.revision === STELLAR_DEPLOYMENT.wasmHash ? (
+                    <Link href="/#claim-recovery">Recover Stellar claim {record.claim.id}</Link>
+                  ) : (
+                    <p>
+                      This claim is read-only here because its chain, router, or deployment revision
+                      is not supported by this app. Open it on the original verified deployment.
+                    </p>
+                  ))}
+              </div>
+            ) : (
+              <p>
+                {hasVerifiedDestinationEvidence(record)
+                  ? "No recovery claim. This transfer was delivered to the destination wallet."
+                  : "No recovery claim has been recorded for this transfer. A pending transfer does not automatically create a claim."}
+              </p>
+            )}
+          </section>
+        )}
+      </div>
     </Column>
   );
 }

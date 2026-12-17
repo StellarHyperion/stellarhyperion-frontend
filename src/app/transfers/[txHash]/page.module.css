@@ -41,3 +41,96 @@
   background: var(--surface-panel);
   border-color: var(--edge-color-strong);
 }
+
+.receipt {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.receiptActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.amounts {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.amounts > div {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(0, 2fr);
+  gap: var(--space-2);
+}
+
+.amounts dt {
+  color: var(--text-secondary);
+}
+
+.amounts dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--face-mono);
+  overflow-wrap: anywhere;
+}
+
+@media print {
+  :global(body:has([data-print-receipt])) {
+    background: #fff;
+    color: #111;
+  }
+
+  :global(body:has([data-print-receipt])) :global(header),
+  :global(body:has([data-print-receipt])) :global(footer),
+  :global(body:has([data-print-receipt])) :global(.skipLink) {
+    display: none !important;
+  }
+
+  .receipt {
+    color: #111;
+    gap: 0.75rem;
+  }
+
+  .receipt h1 {
+    font-size: 1.75rem;
+  }
+
+  .noPrint,
+  .readAction {
+    display: none !important;
+  }
+
+  .legPanel {
+    padding: 1rem;
+    background: #fff;
+    border-color: #888;
+    border-radius: 0;
+    animation: none;
+    break-inside: avoid;
+  }
+
+  .amounts {
+    break-inside: avoid;
+  }
+
+  .amounts dt,
+  .amounts dd {
+    color: #111;
+  }
+
+  .receipt a {
+    color: #111;
+    overflow-wrap: anywhere;
+  }
+
+  .receipt p,
+  .receipt h1,
+  .receipt h2,
+  .receipt h3 {
+    color: #111;
+  }
+}
