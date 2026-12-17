@@ -124,14 +124,14 @@ export function SourceAssetPicker({
       controller.abort();
     };
   }, [query, queryVersion]);
-  const loading = !!query.trim() && (remote?.key !== query || remote.version !== queryVersion);
+  const settledRemote =
+    remote?.key === query && remote.version === queryVersion ? remote : null;
+  const loading = !!query.trim() && !settledRemote;
   const defaults = [
     ...new Map([USDC, XLM, ...balances].map((asset) => [asset.id, asset])).values(),
   ];
   const rawAssets = query.trim()
-    ? remote?.key === query && remote.version === queryVersion
-      ? remote.assets
-      : []
+    ? settledRemote?.assets ?? []
     : defaults;
   // Canonical rows keep one identity per code and issuer, in either arrival order of search
   // results and wallet holdings. Balances annotate their own row and never create new rows.
@@ -167,17 +167,20 @@ export function SourceAssetPicker({
         </p>
       )}
       <div className={styles.list} aria-busy={loading}>
-        <p className={styles.listStatus} role="status">
-          {loading
-            ? "Searching Stellar assets..."
-            : query.trim()
-              ? `${assets.length} matching assets for ${query.trim()}.`
-              : "Showing USDC, XLM and wallet assets."}
-        </p>
-        {remote?.key === query && remote.version === queryVersion && remote.error && (
-          <p role="alert">{remote.error}</p>
+        {loading && (
+          <p className={styles.listStatus} aria-hidden="true">
+            Searching Stellar assets...
+          </p>
         )}
-        {!loading && assets.length === 0 && (
+        <p className={styles.listStatus} role="status">
+          {!loading && !settledRemote?.error
+            ? query.trim()
+              ? `${assets.length} matching assets for ${query.trim()}.`
+              : "Showing USDC, XLM and wallet assets."
+            : ""}
+        </p>
+        {settledRemote?.error && <p role="alert">{settledRemote.error}</p>}
+        {!loading && !settledRemote?.error && assets.length === 0 && (
           <p>No matching assets. Try an exact token code or issuer.</p>
         )}
         {visibleAssets.map(({ asset, walletAsset }) => {
