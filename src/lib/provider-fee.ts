@@ -1,7 +1,8 @@
 export type ProviderFeeEstimate =
   | { status: "available"; amount: bigint }
   | { status: "incomplete" }
-  | { status: "zero" };
+  | { status: "zero" }
+  | { status: "unavailable" };
 
 export function parseProviderFeeAmount(value: unknown): ProviderFeeEstimate {
   const amount =
@@ -22,7 +23,14 @@ export function parseAxelarFeeEstimate(value: string): ProviderFeeEstimate {
   if (/^\d+$/.test(response)) return parseProviderFeeAmount(response);
   if (response === "null") return { status: "incomplete" };
   try {
-    return parseProviderFeeAmount(JSON.parse(response));
+    const parsed: unknown = JSON.parse(response);
+    if (
+      parsed !== null &&
+      typeof parsed === "object" &&
+      Object.prototype.hasOwnProperty.call(parsed, "timestamp")
+    )
+      return { status: "unavailable" };
+    return parseProviderFeeAmount(parsed);
   } catch {
     return { status: "incomplete" };
   }

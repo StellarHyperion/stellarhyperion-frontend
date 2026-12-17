@@ -20,6 +20,7 @@ export async function GET() {
     });
     if (!response.ok) return unavailableResponse();
     const estimate = parseAxelarFeeEstimate(await response.text());
+    if (estimate.status === "unavailable") return unavailableResponse();
     if (estimate.status !== "available") return estimateResponse(estimate.status);
     const value = estimate.amount;
     return NextResponse.json(
