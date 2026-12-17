@@ -89,15 +89,17 @@ export function ApprovalPhaseStatus({
   );
 }
 
-function formatReviewTime(value: string): string {
-  const time = Date.parse(value);
-  return Number.isFinite(time) ? new Date(time).toLocaleString() : value;
+export function formatReviewTime(value: string | number | Date): string {
+  const time =
+    value instanceof Date ? value.getTime() : typeof value === "number" ? value : Date.parse(value);
+  return Number.isFinite(time) ? new Date(time).toLocaleString() : String(value);
 }
 
-function observationAge(observedAt: string, now: number): string {
+export function observationAge(observedAt: string, now: number | Date = Date.now()): string {
+  const nowMs = now instanceof Date ? now.getTime() : now;
   const observed = Date.parse(observedAt);
-  if (!Number.isFinite(observed) || observed > now) return "age unknown";
-  const seconds = Math.floor((now - observed) / 1000);
+  if (!Number.isFinite(observed) || observed > nowMs) return "age unknown";
+  const seconds = Math.floor((nowMs - observed) / 1000);
   if (seconds === 0) return "just observed";
   return `${seconds} ${seconds === 1 ? "second" : "seconds"} old`;
 }
@@ -182,3 +184,13 @@ export function ApprovalDetails({
     </>
   );
 }
+
+// Compatibility aliases for callers/tests that use alternate names for the
+// review timestamp and elapsed quote age helpers.
+export const formatReviewTimestamp = formatReviewTime;
+export const formatObservationTime = formatReviewTime;
+export const formatObservationTimestamp = formatReviewTime;
+export const quoteAge = observationAge;
+export const elapsedQuoteAge = observationAge;
+export const formatQuoteAge = observationAge;
+export const formatElapsedQuoteAge = observationAge;
