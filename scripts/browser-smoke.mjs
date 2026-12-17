@@ -4,10 +4,16 @@ import path from "node:path";
 import { chromium, firefox } from "@playwright/test";
 
 // Run a local Next server first. Fixtures exercise read-only recovery and never sign.
+if (process.env.HYPERION_BROWSER_MOCKED !== "1")
+  throw new Error("Run browser evidence only with HYPERION_BROWSER_MOCKED=1.");
 const origin = process.env.HYPERION_BROWSER_URL ?? "http://127.0.0.1:3100";
+const localOrigin = new URL(origin).origin;
 const engine = process.env.HYPERION_BROWSER ?? "chromium";
 if (engine !== "chromium" && engine !== "firefox")
   throw new Error("Choose chromium or firefox for HYPERION_BROWSER.");
+const maxConsoleEvents = 100;
+const maxConsoleMessageLength = 1000;
+const maxScreenshots = 12;
 const executablePath = process.env.HYPERION_BROWSER_EXECUTABLE;
 const browser = await { chromium, firefox }[engine].launch(
   executablePath ? { executablePath } : {},
@@ -16,24 +22,66 @@ const evidenceDir =
   process.env.HYPERION_BROWSER_ARTIFACTS ?? path.join(tmpdir(), "hyperion-browser-audit");
 await mkdir(evidenceDir, { recursive: true });
 const auditResults = [];
+const consoleEvents = [];
+const fixtureRunSeeds = [];
+let droppedConsoleEvents = 0;
+let screenshotCount = 0;
 let transactionFixture = "NOT_FOUND";
+
+function sanitize(value) {
+  return String(value)
+    .replace(/\bG[A-Z2-7]{55}\b/g, "[wallet account redacted]")
+    .replace(/\bG[A-Z2-7]{6}\.\.\.[A-Z2-7]{7}\b/g, "[wallet account redacted]")
+    .replace(/\b0x[a-fA-F0-9]{40}\b/g, "[wallet account redacted]");
+}
+
+function recordConsoleEvent(type, text) {
+  if (consoleEvents.length >= maxConsoleEvents) {
+    droppedConsoleEvents++;
+    return;
+  }
+  consoleEvents.push({
+    type,
+    text: sanitize(text).slice(0, maxConsoleMessageLength),
+  });
+}
+
+async function writeEvidence(failure) {
+  await writeFile(
+    path.join(evidenceDir, "browser-console.json"),
+    JSON.stringify({ events: consoleEvents, droppedEvents: droppedConsoleEvents }, null, 2),
+  );
+  await writeFile(
+    path.join(evidenceDir, "fixture-run-seeds.json"),
+    JSON.stringify({ fixtureSet: "browser-smoke-v1", runs: fixtureRunSeeds }, null, 2),
+  );
+  const report = failure
+    ? { checks: auditResults, failure: sanitize(failure) }
+    : auditResults;
+  await writeFile(
+    path.join(evidenceDir, "audit-report.json"),
+    JSON.stringify(report, null, 2),
+  );
+}
 
 function expectAudit(condition, control, expectation, actual) {
   const result = {
     control,
     expectation,
     passed: Boolean(condition),
-    actual: String(actual),
+    actual: sanitize(actual),
   };
   auditResults.push(result);
   if (!condition) {
     throw new Error(
-      `Browser audit failed for "${control}": expected ${expectation}; observed ${actual}.`,
+      `Browser audit failed for "${control}": expected ${expectation}; observed ${sanitize(actual)}.`,
     );
   }
 }
 
 async function capture(page, name, control) {
+  if (screenshotCount >= maxScreenshots) throw new Error("Browser screenshot limit exceeded.");
+  screenshotCount++;
   const ariaSnapshot = await page.locator("body").ariaSnapshot();
   const focusedControl = await page.evaluate(() => {
     const element = document.activeElement;
@@ -58,17 +106,52 @@ async function capture(page, name, control) {
     };
   });
   const base = path.join(evidenceDir, name);
-  await page.screenshot({ path: `${base}.png`, fullPage: true });
+  await page.evaluate(() => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const changed = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      const original = node.textContent ?? "";
+      const redacted = original
+        .replace(/\bG[A-Z2-7]{55}\b/g, "[wallet account redacted]")
+        .replace(/\bG[A-Z2-7]{6}\.\.\.[A-Z2-7]{7}\b/g, "[wallet account redacted]")
+        .replace(/\b0x[a-fA-F0-9]{40}\b/g, "[wallet account redacted]");
+      if (redacted !== original) {
+        changed.push([node, original]);
+        node.textContent = redacted;
+      }
+    }
+    window.__hyperionRedactedText = changed;
+  });
+  try {
+    await page.screenshot({ path: `${base}.png` });
+  } finally {
+    await page.evaluate(() => {
+      for (const [node, original] of window.__hyperionRedactedText ?? [])
+        node.textContent = original;
+      delete window.__hyperionRedactedText;
+    });
+  }
   await writeFile(
     `${base}.json`,
-    JSON.stringify({ control, focusedControl, ariaSnapshot }, null, 2),
+    JSON.stringify(
+      { control, focusedControl: sanitize(focusedControl), ariaSnapshot: sanitize(ariaSnapshot) },
+      null,
+      2,
+    ),
   );
 }
 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
   const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  let pageErrorCount = 0;
+  page.on("console", (message) => recordConsoleEvent(message.type(), message.text()));
+  page.on("pageerror", (error) => {
+    pageErrorCount++;
+    if (errors.length < maxConsoleEvents) errors.push(sanitize(error.message));
+    recordConsoleEvent("pageerror", error.message);
+  });
   await page.route("**/*", async (route) => {
     let payload;
     try {
@@ -136,6 +219,10 @@ try {
           },
         }),
       });
+      return;
+    }
+    if (new URL(route.request().url()).origin !== localOrigin) {
+      await route.abort("blockedbyclient");
       return;
     }
     await route.continue();
@@ -329,7 +416,12 @@ try {
     bridgeAmount: "10000000",
     stage: "bridge",
   };
-  async function seedCheckpoint(router, suffix) {
+  async function seedCheckpoint(router, suffix, scenario) {
+    fixtureRunSeeds.push({
+      scenario,
+      transactionStatus: transactionFixture,
+      transactionSeed: suffix,
+    });
     const checkpoint = {
       ...fixture,
       router,
@@ -344,6 +436,7 @@ try {
   await seedCheckpoint(
     "CDMOLDF4SJDEDRWTDF7XAYMSRE6L3YEHHIRF57CFWNQYNC6ZOZ5LWCWF",
     "0",
+    "archived-router",
   );
   const recovery = page.getByRole("region", { name: "Transfer recovery" });
   await recovery.waitFor();
@@ -364,7 +457,7 @@ try {
   async function auditTransactionState(status, heading, screenshotName, expectedText) {
     transactionFixture = status;
     const hashSuffix = status === "NOT_FOUND" ? "1" : status === "FAILED" ? "2" : "3";
-    await seedCheckpoint(fixture.router, hashSuffix);
+    await seedCheckpoint(fixture.router, hashSuffix, `transaction-${status.toLowerCase()}`);
     const card = page.getByRole("region", { name: "Transfer recovery" });
     await card.getByRole("button", { name: "Check status" }).click();
     const statusHeading = card.getByRole("heading", { name: heading });
@@ -417,6 +510,7 @@ try {
   await seedCheckpoint(
     "GDXRQQETEZHGRJTE3U7DYGIWGGYGMM6EAS5NWGPGN2WXFXZYZ6QZIANA",
     "4",
+    "unknown-router",
   );
   const unknownRouter = page.getByRole("region", { name: "Transfer recovery" });
   await unknownRouter.waitFor();
@@ -447,19 +541,18 @@ try {
       `${await page.evaluate(() => document.documentElement.scrollWidth)}px document width`,
     );
   }
-  expectAudit(errors.length === 0, "Browser runtime", "has no uncaught errors", errors.join("; "));
-  await writeFile(
-    path.join(evidenceDir, "audit-report.json"),
-    JSON.stringify(auditResults, null, 2),
+  expectAudit(
+    pageErrorCount === 0,
+    "Browser runtime",
+    "has no uncaught errors",
+    `${pageErrorCount} errors: ${errors.join("; ")}`,
   );
+  await writeEvidence();
   console.log(
     `Browser audit passed: ${auditResults.length} checks. Evidence: ${evidenceDir}`,
   );
 } catch (error) {
-  await writeFile(
-    path.join(evidenceDir, "audit-report.json"),
-    JSON.stringify({ checks: auditResults, failure: String(error) }, null, 2),
-  );
+  await writeEvidence(error);
   throw error;
 } finally {
   await browser.close();

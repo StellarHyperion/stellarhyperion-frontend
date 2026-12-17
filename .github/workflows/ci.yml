@@ -43,6 +43,11 @@ jobs:
             release-assets.githubusercontent.com:443
             registry.npmjs.org:443
             nodejs.org:443
+            cdn.playwright.dev:443
+            playwright.download.prss.microsoft.com:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            *.blob.core.windows.net:443
 
       - name: Check out frontend repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,6 +64,39 @@ jobs:
 
       - name: Run verification pipeline
         run: npm run check
+
+      - name: Install Chromium
+        run: npx playwright install chromium
+
+      - name: Start production server
+        run: |
+          npm run start -- --hostname 127.0.0.1 --port 3100 > "$RUNNER_TEMP/hyperion-next.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/hyperion-next.pid"
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3100/ > /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/hyperion-next.log"
+          exit 1
+
+      - name: Run mocked browser audit
+        env:
+          HYPERION_BROWSER: chromium
+          HYPERION_BROWSER_MOCKED: "1"
+          HYPERION_BROWSER_ARTIFACTS: ${{ runner.temp }}/hyperion-browser-repro
+          HYPERION_BROWSER_URL: http://127.0.0.1:3100
+        run: npm run test:browser
+
+      - name: Upload failing browser repro evidence
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: browser-repro-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/hyperion-browser-repro/
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The paused Vercel project has automatic Git deployments disabled in vercel.json.
   # Build, test, and contribution security remain required by this gate.
