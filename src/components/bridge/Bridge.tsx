@@ -401,7 +401,8 @@ function QuoteDetails({
   const breakdown = quoteBreakdown(quote);
 
   return (
-    <dl className={styles.summary}>
+    <>
+      <dl className={styles.summary}>
       <div>
         <dt>{message("sourceDebitLabel")}</dt>
         <dd>{amountLabel(breakdown.actualSourceDebit, 7, "USDC", translations)}</dd>
@@ -513,6 +514,7 @@ function QuoteDetails({
           Provider relay budgets are distinct from network fees.
         </p>
       </details>
+    </>
   );
 }
 
