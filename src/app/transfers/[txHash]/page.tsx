@@ -1,4 +1,5 @@
 "use client";
+import type { Route } from "next";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { use, useEffect, useRef, useState } from "react";
@@ -25,7 +26,7 @@ export default function TransferDetailPage({ params }: { params: Promise<{ txHas
   if (!/^[0-9a-f]{64}$/i.test(txHash))
     return (
       <Column>
-        <Link href={backHref}>Back to transfer history</Link>
+        <Link href={backHref as Route}>Back to transfer history</Link>
         <h1 className="display">Invalid transaction hash</h1>
         <p role="alert">
           Enter a 64-character Stellar transaction hash. No chain or indexer lookup was made for
@@ -100,7 +101,7 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
 
   return (
     <Column>
-      <Link href={backHref}>Back to transfer history</Link>
+      <Link href={backHref as Route}>Back to transfer history</Link>
       <h1 className="display">Transaction status</h1>
       <p className="mono" style={{ overflowWrap: "anywhere", userSelect: "text" }}>
         {txHash}
