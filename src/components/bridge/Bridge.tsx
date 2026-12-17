@@ -2157,8 +2157,6 @@ export function Bridge() {
     } catch (cause) {
       if (cause instanceof QuoteChangedError) {
         setQuoteDiff(cause.diff);
-        setReviewed(null);
-        setReviewApproval(null);
         setError(null);
       } else {
         const message = errorMessage(cause);
@@ -2872,6 +2870,7 @@ export function Bridge() {
                   (!!reviewed.quote.conversion && !reserve) ||
                   (!reviewed.quote.conversion &&
                     (simulating || !!simulationError || !simulation)) ||
+                  !!quoteDiff?.materialWorsening ||
                   !wallet.isReady
                 }
                 onClick={() => {
