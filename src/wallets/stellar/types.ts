@@ -1,5 +1,7 @@
 import type { PendingSigningRequest, SigningOperation } from "./sdk";
+import type { WalletReturnNotice } from "./return";
 export type StellarApprovalOperation = "conversion" | "bridge" | "claim-settlement";
+export type { WalletReturnNotice, WalletReturnState } from "./return";
 
 export interface WalletApprovalProvenance {
   account: string;
@@ -34,6 +36,8 @@ export interface StellarWalletContextValue {
   preferenceError: string | null;
   clearRememberedWallet: () => void;
   pendingSigningRequest: PendingSigningRequest | null;
+  walletReturn: WalletReturnNotice | null;
+  clearWalletReturn: () => void;
   connect: () => Promise<string | null>;
   disconnect: () => Promise<void>;
   inspectAddress: (address: string) => Promise<boolean>;

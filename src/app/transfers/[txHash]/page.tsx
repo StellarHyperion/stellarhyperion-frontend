@@ -1,23 +1,31 @@
 "use client";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { use, useEffect, useRef, useState } from "react";
 import { Column } from "../../../components/chrome";
 import { fetchTransferByTx, getRouteName, type FormattedTransfer } from "../../../api";
 import { readTransaction, errorMessage, type TransactionResult } from "../../../contracts";
 import { STELLAR_DEPLOYMENT } from "../../../config/testnet";
 import { formatTokenAmount, formatTokenIdentity, getExplorerUrl } from "../../../lib/format";
-import { hasVerifiedDestinationEvidence, getEvidenceAwareStage } from "../../../lib/evidence";
+import {
+  destinationTransactionLinkLabel,
+  hasVerifiedDestinationEvidence,
+  getEvidenceAwareStage,
+} from "../../../lib/evidence";
 import { deliveryProofState } from "../../../lib/proof-state";
 import { EvidenceTimeline } from "../../../components/transfers/EvidenceTimeline";
 import { useVisibilityPoll } from "../../../lib/visibility-poll";
 import { ActivityRequestGuard } from "../../../lib/activity-request";
+import { readTransfersReturnHref } from "../../../lib/transfer-filters";
 import styles from "./page.module.css";
 export default function TransferDetailPage({ params }: { params: Promise<{ txHash: string }> }) {
   const { txHash } = use(params);
+  const searchParams = useSearchParams();
+  const backHref = readTransfersReturnHref(searchParams.toString());
   if (!/^[0-9a-f]{64}$/i.test(txHash))
     return (
       <Column>
-        <Link href="/transfers">Back to transfer history</Link>
+        <Link href={backHref}>Back to transfer history</Link>
         <h1 className="display">Invalid transaction hash</h1>
         <p role="alert">
           Enter a 64-character Stellar transaction hash. No chain or indexer lookup was made for
@@ -25,9 +33,15 @@ export default function TransferDetailPage({ params }: { params: Promise<{ txHas
         </p>
       </Column>
     );
-  return <TransferDetailContent key={txHash.toLowerCase()} txHash={txHash.toLowerCase()} />;
+  return (
+    <TransferDetailContent
+      key={txHash.toLowerCase()}
+      txHash={txHash.toLowerCase()}
+      backHref={backHref}
+    />
+  );
 }
-function TransferDetailContent({ txHash }: { txHash: string }) {
+function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref: string }) {
   const [retry, setRetry] = useState(0);
   const [record, setRecord] = useState<FormattedTransfer | null>(null);
   const [origin, setOrigin] = useState<TransactionResult | null>(null);
@@ -86,9 +100,9 @@ function TransferDetailContent({ txHash }: { txHash: string }) {
 
   return (
     <Column>
-      <Link href="/transfers">Back to transfer history</Link>
+      <Link href={backHref}>Back to transfer history</Link>
       <h1 className="display">Transaction status</h1>
-      <p className="mono" style={{ overflowWrap: "anywhere" }}>
+      <p className="mono" style={{ overflowWrap: "anywhere", userSelect: "text" }}>
         {txHash}
       </p>
       {(loading || refreshing) && <p role="status">Checking fresh chain and indexer status...</p>}
@@ -195,7 +209,7 @@ function TransferDetailContent({ txHash }: { txHash: string }) {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Inspect original destination reference
+                  Inspect candidate original destination reference (not verified)
                 </a>
               )}
               {record.proofRevision.replacementTxHash && (
@@ -208,7 +222,7 @@ function TransferDetailContent({ txHash }: { txHash: string }) {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Inspect replacement destination reference
+                  Inspect candidate replacement destination reference (not verified)
                 </a>
               )}
               {record.proofRevision.reason && <p>{record.proofRevision.reason}</p>}
@@ -216,13 +230,23 @@ function TransferDetailContent({ txHash }: { txHash: string }) {
           )}
           {record.rail?.railStatus && <p>Rail reports: {record.rail.railStatus}</p>}
           {record.destination.txHash && (
-            <a
-              href={getExplorerUrl(record.destination.chain, "tx", record.destination.txHash)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              View destination transaction
-            </a>
+            <>
+              {!hasVerifiedDestinationEvidence(record) && (
+                <p>
+                  Candidate destination reference only. Matching delivery evidence is not verified.
+                </p>
+              )}
+              <a
+                href={getExplorerUrl(record.destination.chain, "tx", record.destination.txHash)}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-evidence-link={
+                  hasVerifiedDestinationEvidence(record) ? "verified" : "candidate"
+                }
+              >
+                {destinationTransactionLinkLabel(record)}
+              </a>
+            </>
           )}
           {record.claim ? (
             <div aria-label="Claim recovery">

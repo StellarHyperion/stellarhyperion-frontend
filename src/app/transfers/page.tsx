@@ -14,6 +14,7 @@ import { TransferList } from "../../components/transfers";
 import { errorMessage } from "../../contracts";
 import { useVisibilityPoll } from "../../lib/visibility-poll";
 import { ActivityRequestGuard } from "../../lib/activity-request";
+import { resolveActivityView } from "../../lib/activity-view";
 import { useStellarWallet } from "../../wallets";
 import styles from "./page.module.css";
 import {
@@ -58,6 +59,9 @@ function TransfersPageContent({ address }: { address?: string | null }) {
   const transfers = filterError
     ? []
     : filterTransfers(response?.transfers ?? [], validated.filters);
+  const filtersActive = [search.trim(), validated.filters.asset, validated.filters.deployment].some(
+    Boolean,
+  );
   const error = current?.error ?? null;
   const requestGuard = useRef(new ActivityRequestGuard());
   useEffect(() => {
@@ -131,6 +135,13 @@ function TransfersPageContent({ address }: { address?: string | null }) {
     300,
   );
   const pending = loading || refreshing || current === null;
+  const view = resolveActivityView({
+    pending,
+    error,
+    filterError,
+    count: transfers.length,
+    filtersActive,
+  });
 
   const updateFilter = (name: "asset" | "deployment", value: string) => {
     if (name === "asset") setAsset(value);
@@ -151,6 +162,20 @@ function TransfersPageContent({ address }: { address?: string | null }) {
     setAsset("");
     setDeployment("");
     setUrlError(null);
+    const params = new URLSearchParams(window.location.search);
+    params.delete("asset");
+    params.delete("deployment");
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+  };
+  const resetFilters = () => {
+    setSearch("");
+    setAsset("");
+    setDeployment("");
+    setUrlError(null);
+    setOffset(0);
+    setCursor(null);
+    setCursorHistory([]);
     const params = new URLSearchParams(window.location.search);
     params.delete("asset");
     params.delete("deployment");
@@ -251,9 +276,13 @@ function TransfersPageContent({ address }: { address?: string | null }) {
         )}
         {filterError && <p role="alert">{filterError}</p>}
       </details>
-      {error && (
-        <>
-          <p role="alert">{error}</p>
+      {view.kind === "unavailable" && (
+        <section className={styles.emptyState} aria-label="Transfer history unavailable">
+          <p role="alert">
+            {view.message.startsWith("Transfer history is unavailable")
+              ? view.message
+              : `Transfer history is unavailable. ${view.message}`}
+          </p>
           <button
             type="button"
             className={styles.readAction}
@@ -261,23 +290,29 @@ function TransfersPageContent({ address }: { address?: string | null }) {
               setRetry((value) => value + 1);
             }}
           >
-            Retry history lookup
+            {view.action}
           </button>
-        </>
+        </section>
       )}
-      {!error && !filterError && response && (asset || deployment) && transfers.length === 0 && (
-        <p role="alert">
-          No record on this loaded page matches the selected identity. Later pages and incomplete
-          history may contain more records.
-        </p>
+      {view.kind === "loading" && <p role="status">{view.message}</p>}
+      {view.kind === "filtered-empty" && (
+        <section className={styles.emptyState} role="status">
+          <p>{view.message}</p>
+          <button type="button" className={styles.readAction} onClick={resetFilters}>
+            {view.action}
+          </button>
+        </section>
+      )}
+      {view.kind === "unfiltered-empty" && (
+        <section className={styles.emptyState} role="status">
+          <p>{view.message}</p>
+        </section>
       )}
       {refreshing && transfers.length > 0 && (
         <p role="status">Refreshing indexed history before changing pages...</p>
       )}
-      {filterError ? null : pending && transfers.length === 0 ? (
-        <p role="status">Loading indexed transfers...</p>
-      ) : (
-        <TransferList transfers={transfers} />
+      {view.kind === "content" && (
+        <TransferList transfers={transfers} filters={validated.filters} />
       )}
       <div className={styles.filterControls}>
         <button
