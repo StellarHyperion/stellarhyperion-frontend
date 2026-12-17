@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["amount", "estimatedAmount", "token", "decimals", "finality"],
+      "properties": {
+        "amount": { "type": "string", "pattern": "^[0-9]+$" },
+        "estimatedAmount": { "type": "string", "pattern": "^[0-9]+$" },
+        "token": { "const": "USDC" },
+        "decimals": { "const": 7 },
+        "finality": { "const": 2000 }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": { "type": "string" },
+        "diagnostics": {
+          "type": "object",
+          "required": ["provider", "estimateStatus"],
+          "properties": {
+            "provider": { "const": "circle" },
+            "estimateStatus": {
+              "enum": ["incomplete", "zero", "unavailable"]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

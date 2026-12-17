@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { parseAxelarFeeEstimate } from "../../../lib/provider-fee";
 import { relayBudget } from "../../../lib/relay-budget";
 // The fee API expects a method in the JSON body. Its /gmp/estimateITSFee path returns help text.
 export async function GET() {
@@ -15,22 +16,40 @@ export async function GET() {
       signal: AbortSignal.timeout(15_000),
       cache: "no-store",
     });
-    const value = (await response.text()).trim().replace(/^"(\d+)"$/, "$1");
-    if (!response.ok || !/^\d+$/.test(value) || BigInt(value) <= 0n)
-      throw new Error("Invalid gas estimate");
+    if (!response.ok) return unavailableResponse();
+    const estimate = parseAxelarFeeEstimate(await response.text());
+    if (estimate.status !== "available") return estimateResponse(estimate.status);
+    const value = estimate.amount;
     return NextResponse.json(
       {
-        amount: String(relayBudget(BigInt(value))),
-        estimatedAmount: value,
+        amount: String(relayBudget(value)),
+        estimatedAmount: String(value),
         token: "XLM",
         decimals: 7,
       },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch {
-    return NextResponse.json(
-      { error: "Relay gas pricing is unavailable. No transfer can be prepared." },
-      { status: 503 },
-    );
+    return unavailableResponse();
   }
+}
+
+function estimateResponse(status: "incomplete" | "zero") {
+  return NextResponse.json(
+    {
+      error: "Relay gas pricing is unavailable. No transfer can be prepared.",
+      diagnostics: { provider: "axelar", estimateStatus: status },
+    },
+    { status: 503, headers: { "Cache-Control": "no-store" } },
+  );
+}
+
+function unavailableResponse() {
+  return NextResponse.json(
+    {
+      error: "Relay gas pricing is unavailable. No transfer can be prepared.",
+      diagnostics: { provider: "axelar", estimateStatus: "unavailable" },
+    },
+    { status: 503, headers: { "Cache-Control": "no-store" } },
+  );
 }
