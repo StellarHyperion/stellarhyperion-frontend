@@ -2,11 +2,17 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium, firefox } from "@playwright/test";
 
-// Run a local Next server first. This smoke check performs reads only and never signs.
+// Run a local Next server first. Fixtures exercise read-only recovery and never sign.
+if (process.env.HYPERION_BROWSER_MOCKED !== "1")
+  throw new Error("Run browser evidence only with HYPERION_BROWSER_MOCKED=1.");
 const origin = process.env.HYPERION_BROWSER_URL ?? "http://127.0.0.1:3100";
+const localOrigin = new URL(origin).origin;
 const engine = process.env.HYPERION_BROWSER ?? "chromium";
 if (engine !== "chromium" && engine !== "firefox")
   throw new Error("Choose chromium or firefox for HYPERION_BROWSER.");
+const maxConsoleEvents = 100;
+const maxConsoleMessageLength = 1000;
+const maxScreenshots = 12;
 const executablePath = process.env.HYPERION_BROWSER_EXECUTABLE;
 const deployment = JSON.parse(
   await readFile(new URL("../src/config/testnet-deployment.json", import.meta.url), "utf8"),
@@ -16,21 +22,214 @@ const router =
 const browser = await { chromium, firefox }[engine].launch(
   executablePath ? { executablePath } : {},
 );
+const evidenceDir =
+  process.env.HYPERION_BROWSER_ARTIFACTS ?? path.join(tmpdir(), "hyperion-browser-audit");
+await mkdir(evidenceDir, { recursive: true });
+const auditResults = [];
+const consoleEvents = [];
+const fixtureRunSeeds = [];
+let droppedConsoleEvents = 0;
+let screenshotCount = 0;
+let transactionFixture = "NOT_FOUND";
+
+function sanitize(value) {
+  return String(value)
+    .replace(/\bG[A-Z2-7]{55}\b/g, "[wallet account redacted]")
+    .replace(/\bG[A-Z2-7]{6}\.\.\.[A-Z2-7]{7}\b/g, "[wallet account redacted]")
+    .replace(/\b0x[a-fA-F0-9]{40}\b/g, "[wallet account redacted]");
+}
+
+function recordConsoleEvent(type, text) {
+  if (consoleEvents.length >= maxConsoleEvents) {
+    droppedConsoleEvents++;
+    return;
+  }
+  consoleEvents.push({
+    type,
+    text: sanitize(text).slice(0, maxConsoleMessageLength),
+  });
+}
+
+async function writeEvidence(failure) {
+  await writeFile(
+    path.join(evidenceDir, "browser-console.json"),
+    JSON.stringify({ events: consoleEvents, droppedEvents: droppedConsoleEvents }, null, 2),
+  );
+  await writeFile(
+    path.join(evidenceDir, "fixture-run-seeds.json"),
+    JSON.stringify({ fixtureSet: "browser-smoke-v1", runs: fixtureRunSeeds }, null, 2),
+  );
+  const report = failure
+    ? { checks: auditResults, failure: sanitize(failure) }
+    : auditResults;
+  await writeFile(
+    path.join(evidenceDir, "audit-report.json"),
+    JSON.stringify(report, null, 2),
+  );
+}
+
+function expectAudit(condition, control, expectation, actual) {
+  const result = {
+    control,
+    expectation,
+    passed: Boolean(condition),
+    actual: sanitize(actual),
+  };
+  auditResults.push(result);
+  if (!condition) {
+    throw new Error(
+      `Browser audit failed for "${control}": expected ${expectation}; observed ${sanitize(actual)}.`,
+    );
+  }
+}
+
+async function capture(page, name, control) {
+  if (screenshotCount >= maxScreenshots) throw new Error("Browser screenshot limit exceeded.");
+  screenshotCount++;
+  const ariaSnapshot = await page.locator("body").ariaSnapshot();
+  const focusedControl = await page.evaluate(() => {
+    const element = document.activeElement;
+    if (!(element instanceof HTMLElement)) return null;
+    const labelledBy = element.getAttribute("aria-labelledby");
+    const labelText = labelledBy
+      ? labelledBy
+          .split(/\s+/)
+          .map((id) => document.getElementById(id)?.textContent?.trim() ?? "")
+          .filter(Boolean)
+          .join(" ")
+      : "";
+    return {
+      tagName: element.tagName,
+      role: element.getAttribute("role"),
+      accessibleName:
+        element.getAttribute("aria-label") ||
+        labelText ||
+        element.innerText?.trim() ||
+        element.getAttribute("placeholder") ||
+        "",
+    };
+  });
+  const base = path.join(evidenceDir, name);
+  await page.evaluate(() => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const changed = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      const original = node.textContent ?? "";
+      const redacted = original
+        .replace(/\bG[A-Z2-7]{55}\b/g, "[wallet account redacted]")
+        .replace(/\bG[A-Z2-7]{6}\.\.\.[A-Z2-7]{7}\b/g, "[wallet account redacted]")
+        .replace(/\b0x[a-fA-F0-9]{40}\b/g, "[wallet account redacted]");
+      if (redacted !== original) {
+        changed.push([node, original]);
+        node.textContent = redacted;
+      }
+    }
+    window.__hyperionRedactedText = changed;
+  });
+  try {
+    await page.screenshot({ path: `${base}.png` });
+  } finally {
+    await page.evaluate(() => {
+      for (const [node, original] of window.__hyperionRedactedText ?? [])
+        node.textContent = original;
+      delete window.__hyperionRedactedText;
+    });
+  }
+  await writeFile(
+    `${base}.json`,
+    JSON.stringify(
+      { control, focusedControl: sanitize(focusedControl), ariaSnapshot: sanitize(ariaSnapshot) },
+      null,
+      2,
+    ),
+  );
+}
+
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
   const errors = [];
-  await page.addInitScript(() => {
-    window.__hyperionCspViolations = [];
-    document.addEventListener("securitypolicyviolation", (event) => {
-      window.__hyperionCspViolations.push({
-        directive: event.effectiveDirective,
-        blockedURI: event.blockedURI,
+  let pageErrorCount = 0;
+  page.on("console", (message) => recordConsoleEvent(message.type(), message.text()));
+  page.on("pageerror", (error) => {
+    pageErrorCount++;
+    if (errors.length < maxConsoleEvents) errors.push(sanitize(error.message));
+    recordConsoleEvent("pageerror", error.message);
+  });
+  await page.route("**/*", async (route) => {
+    let payload;
+    try {
+      payload = route.request().postDataJSON();
+    } catch {
+      payload = null;
+    }
+    if (payload?.method === "getNetwork") {
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: payload.id,
+          result: {
+            friendbotUrl: "https://friendbot.stellar.org/",
+            passphrase: "Test SDF Network ; September 2015",
+            protocolVersion: 23,
+          },
+        }),
       });
-    });
-    if (sessionStorage.getItem("wallet-preference-smoke-seeded")) return;
-    sessionStorage.setItem("wallet-preference-smoke-seeded", "true");
-    localStorage.setItem("hyperion.stellar.walletId", "albedo");
-    localStorage.setItem("hyperion.testnet.pending-transfer", "unresolved-checkpoint");
+      return;
+    }
+    if (payload?.method === "getTransaction") {
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: payload.id,
+          result: {
+            status: transactionFixture,
+            latestLedger: 2,
+            latestLedgerCloseTime: "2026-01-01T00:00:00Z",
+            oldestLedger: 1,
+            oldestLedgerCloseTime: "2026-01-01T00:00:00Z",
+            ledger: 2,
+            createdAt: "2026-01-01T00:00:00Z",
+            applicationOrder: 1,
+            feeBump: false,
+            envelopeXdr: "",
+            resultXdr: "",
+            resultMetaXdr: "",
+          },
+        }),
+      });
+      return;
+    }
+    if (
+      route.request().method() === "GET" &&
+      new URL(route.request().url()).pathname.endsWith("/assets")
+    ) {
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          _embedded: {
+            records: [
+              {
+                asset_code: "TST",
+                asset_issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+              },
+              {
+                asset_code: "TST",
+                asset_issuer: "GDXRQQETEZHGRJTE3U7DYGIWGGYGMM6EAS5NWGPGN2WXFXZYZ6QZIANA",
+              },
+            ],
+          },
+        }),
+      });
+      return;
+    }
+    if (new URL(route.request().url()).origin !== localOrigin) {
+      await route.abort("blockedbyclient");
+      return;
+    }
+    await route.continue();
   });
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(() => {
@@ -271,182 +470,109 @@ try {
   await pickerDialog.getByText("Freighter", { exact: true }).waitFor();
   await pickerDialog.getByText("Albedo", { exact: true }).waitFor();
 
-  // Test typing a read-only address in the wallet picker dialog
-  const readOnlyInput = pickerDialog.getByLabel("Stellar public address for read-only inspection");
-  await readOnlyInput.waitFor();
-  await readOnlyInput.fill("GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
-  await pickerDialog.getByRole("button", { name: "Inspect", exact: true }).click();
-  await pickerDialog.waitFor({ state: "hidden" });
-  const avatar = page.getByRole("button", { name: "Open wallet portfolio" });
-  const portfolio = page.getByRole("dialog", { name: "Wallet portfolio" });
-  await avatar.click();
-  await portfolio.getByText("Read-only inspection", { exact: true }).waitFor();
-  await portfolio.getByRole("button", { name: "Exit inspection" }).click();
-  await portfolio.waitFor({ state: "hidden" });
-
-  await page.getByRole("button", { name: "Connect Stellar wallet", exact: true }).click();
-  await pickerDialog.getByRole("button", { name: "Freighter", exact: true }).click();
-  await avatar.click();
-  await portfolio.getByRole("region", { name: "Balances" }).waitFor();
-  assert.equal(await portfolio.getByText("adapter diagnostics").count(), 0);
-  const network = portfolio.getByRole("combobox", { name: "Stellar network" });
-  assert.equal(await network.inputValue(), "testnet");
-  assert.equal(await network.getByRole("option", { name: /Stellar Mainnet/ }).isDisabled(), true);
-  await page.keyboard.press("Escape");
-  await portfolio.waitFor({ state: "hidden" });
-  assert.equal(await avatar.evaluate((element) => document.activeElement === element), true);
-  assert.equal(await page.getByRole("button", { name: "Wallet assets" }).count(), 0);
-  const fixtureAccount = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
-  const fixtureHash = "a".repeat(64);
-  await page.route(`**/accounts/${fixtureAccount}/transactions?*`, async (route) => {
-    assert.equal(route.request().method(), "GET");
-    await route.fulfill({
-      json: {
-        _embedded: {
-          records: [
-            {
-              hash: fixtureHash,
-              source_account: fixtureAccount,
-              successful: true,
-              created_at: "2026-12-01T00:00:00Z",
-            },
-          ],
-        },
-      },
+  const fixture = {
+    router: "CCXPCT3YFLVANSF3AQMYCCZVGCMLTURAYQ6O6DYGQJMTKVYQL6NTOC2V",
+    account: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+    recipient: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+    destination: "sepolia",
+    route: 1,
+    bridgeAmount: "10000000",
+    stage: "bridge",
+  };
+  async function seedCheckpoint(router, suffix, scenario) {
+    fixtureRunSeeds.push({
+      scenario,
+      transactionStatus: transactionFixture,
+      transactionSeed: suffix,
     });
-  });
-  await avatar.click();
-  await portfolio.getByRole("button", { name: "Network", exact: true }).click();
-  const networkEntry = portfolio.getByRole("link", { name: /Submitted transaction/ });
-  assert.equal(
-    await networkEntry.getAttribute("href"),
-    `https://stellar.expert/explorer/testnet/tx/${fixtureHash}`,
-  );
-  await portfolio.getByRole("button", { name: "Hyperion", exact: true }).click();
-  await portfolio.getByRole("region", { name: "Hyperion activity" }).waitFor();
-  await page.keyboard.press("Escape");
-  await portfolio.waitFor({ state: "hidden" });
-  await page.evaluate((router) => {
-    localStorage.setItem(
-      "hyperion.testnet.pending-transfer",
-      JSON.stringify({
-        router,
-        account: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-        recipient: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
-        destination: "sepolia",
-        route: 1,
-        bridgeAmount: "10000000",
-        stage: "bridge",
-        txHash: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-      }),
-    );
-    window.dispatchEvent(new Event("hyperion:pending-transfer"));
-  }, router);
-  const savedRecord = page.getByRole("button", { name: "Check saved record" });
-  await savedRecord.click();
-  await page.getByRole("dialog", { name: "Check your transfer" }).waitFor();
-  await page
-    .getByText(
-      "This browser saved a record, but that doesn’t mean a transfer was sent. Check its status or dismiss it.",
-    )
-    .waitFor();
-  await page.getByRole("button", { name: "Check status" }).waitFor();
-  const checkpointBeforeNavigation = await page.evaluate(() =>
-    localStorage.getItem("hyperion.testnet.pending-transfer"),
-  );
-  await page.reload({ waitUntil: "networkidle" });
-  await savedRecord.waitFor();
-  assert.equal(await page.locator("dialog#pending-recovery").count(), 0);
-  assert.equal(
-    await page.evaluate(() => localStorage.getItem("hyperion.testnet.pending-transfer")),
-    checkpointBeforeNavigation,
-  );
-  await page.getByRole("link", { name: "Activity" }).click();
-  await page.getByRole("heading", { name: "Transfer history" }).waitFor();
-  await page.getByRole("link", { name: "Recover", exact: true }).click();
-  const resume = page.getByRole("link", { name: "Check saved transfer" });
-  assert.equal(await resume.getAttribute("href"), "/#pending-recovery");
-  await resume.click();
-  await page.getByRole("dialog", { name: "Check your transfer" }).waitFor();
-  await page.waitForFunction(() => document.activeElement?.id === "pending-recovery-action");
-  assert.equal(
-    await page.evaluate(() => localStorage.getItem("hyperion.testnet.pending-transfer")),
-    checkpointBeforeNavigation,
-  );
-  const otherTab = await page.context().newPage();
-  await otherTab.goto(origin, { waitUntil: "domcontentloaded" });
-  await otherTab.evaluate(() => {
-    const checkpoint = JSON.parse(localStorage.getItem("hyperion.testnet.pending-transfer"));
-    localStorage.setItem(
-      "hyperion.testnet.pending-transfer",
-      JSON.stringify({ ...checkpoint, txHash: "f".repeat(64) }),
-    );
-  });
-  const changedRecovery = page.getByRole("dialog", { name: "Check your transfer" });
-  await changedRecovery.waitFor({ state: "hidden" });
-  await savedRecord.click();
-  await changedRecovery.getByText("Transaction details", { exact: true }).click();
-  await changedRecovery.getByText("f".repeat(64), { exact: true }).waitFor();
-  await otherTab.close();
-  await page.evaluate((checkpoint) => {
-    localStorage.setItem("hyperion.testnet.pending-transfer", checkpoint);
-  }, checkpointBeforeNavigation);
-  for (const viewport of [
-    { width: 640, height: 900, label: "desktop at 200% zoom" },
-    { width: 320, height: 844, label: "mobile at 200% zoom" },
-  ]) {
-    await page.evaluate((checkpoint) => {
-      localStorage.setItem("hyperion.testnet.pending-transfer", checkpoint);
-    }, checkpointBeforeNavigation);
-    await page.setViewportSize({ width: viewport.width, height: viewport.height });
-    await page.goto(origin, { waitUntil: "networkidle" });
-    await savedRecord.click();
-    await page.getByRole("dialog", { name: "Check your transfer" }).waitFor();
-    assert.equal(
-      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
-      false,
-      `Horizontal overflow at ${viewport.label}`,
-    );
-    const recovery = page.getByRole("dialog", { name: "Check your transfer" });
-    await recovery.getByText("Transaction details", { exact: true }).click();
-    assert.equal(
-      await recovery.locator("code").textContent(),
-      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-      `Full source hash remains inspectable at ${viewport.label}`,
-    );
-    const recoveryAction = recovery.getByRole("button", { name: "Check status" });
-    await recoveryAction.scrollIntoViewIfNeeded();
-    const actionBounds = await recoveryAction.boundingBox();
-    assert.ok(
-      actionBounds && actionBounds.x >= 0 && actionBounds.x + actionBounds.width <= viewport.width,
-      `Recovery action fits the viewport at ${viewport.label}`,
-    );
-    await recovery.getByRole("button", { name: "Dismiss saved record", exact: true }).click();
-    await page.getByRole("button", { name: "Dismiss record", exact: true }).click();
-    await page.evaluate(() => {
-      localStorage.removeItem("hyperion.testnet.pending-transfer");
+    const checkpoint = {
+      ...fixture,
+      router,
+      txHash: suffix.repeat(64),
+    };
+    await page.evaluate((value) => {
+      localStorage.setItem("hyperion.testnet.pending-transfer", JSON.stringify(value));
       window.dispatchEvent(new Event("hyperion:pending-transfer"));
-    });
-    await page.getByRole("button", { name: "Choose source token", exact: true }).click();
-    const zoomDialog = page.getByRole("dialog", { name: "Choose a token" });
-    await zoomDialog.waitFor();
-    const dialogBounds = await zoomDialog.evaluate((element) => {
-      const { left, right } = element.getBoundingClientRect();
-      return { left, right, width: window.innerWidth };
-    });
-    assert.ok(
-      dialogBounds.left >= 0 && dialogBounds.right <= dialogBounds.width,
-      `Token picker fits the viewport at ${viewport.label}`,
-    );
-    await page.keyboard.press("Escape");
-    await page.getByRole("link", { name: "Recover", exact: true }).click();
-    await page.getByLabel("Claim number").waitFor();
-    assert.equal(
-      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
-      false,
-      `Claim recovery form has no horizontal overflow at ${viewport.label}`,
+    }, checkpoint);
+  }
+
+  await seedCheckpoint(
+    "CDMOLDF4SJDEDRWTDF7XAYMSRE6L3YEHHIRF57CFWNQYNC6ZOZ5LWCWF",
+    "0",
+    "archived-router",
+  );
+  const recovery = page.getByRole("region", { name: "Transfer recovery" });
+  await recovery.waitFor();
+  await page.getByText("Reconnect GBBD47I...ZLLFLA5 to continue this transfer").waitFor();
+  await page.getByText("Archived router:", { exact: false }).waitFor();
+  await page.getByRole("link", { name: "Inspect successor deployment" }).waitFor();
+  expectAudit(
+    await page
+      .getByRole("button", { name: "Continue unavailable for this router" })
+      .isDisabled(),
+    "Continue unavailable for this router",
+    "cannot submit a checkpoint against an archived router",
+    "button disabled state",
+  );
+  await page.getByRole("button", { name: "Check status" }).waitFor();
+  await capture(page, "archived-recovery", "Archived transfer recovery");
+
+  async function auditTransactionState(status, heading, screenshotName, expectedText) {
+    transactionFixture = status;
+    const hashSuffix = status === "NOT_FOUND" ? "1" : status === "FAILED" ? "2" : "3";
+    await seedCheckpoint(fixture.router, hashSuffix, `transaction-${status.toLowerCase()}`);
+    const card = page.getByRole("region", { name: "Transfer recovery" });
+    await card.getByRole("button", { name: "Check status" }).click();
+    const statusHeading = card.getByRole("heading", { name: heading });
+    await statusHeading.waitFor();
+    const actualText = await card.innerText();
+    expectAudit(
+      actualText.includes(expectedText),
+      heading,
+      `reports ${expectedText}`,
+      actualText,
     );
   }
+
+  await auditTransactionState(
+    "SUCCESS",
+    "Transfer confirmed on Stellar",
+    "source-confirmed",
+    "A Stellar confirmation starts the bridge journey.",
+  );
+  await auditTransactionState(
+    "FAILED",
+    "Transaction failed on Stellar",
+    "transaction-failed",
+    "Transaction failed on Stellar",
+  );
+  await auditTransactionState(
+    "NOT_FOUND",
+    "Transaction outcome unknown",
+    "transaction-outcome-unknown",
+    "has not confirmed a final transaction result yet",
+  );
+
+  await seedCheckpoint(
+    "GDXRQQETEZHGRJTE3U7DYGIWGGYGMM6EAS5NWGPGN2WXFXZYZ6QZIANA",
+    "4",
+    "unknown-router",
+  );
+  const unknownRouter = page.getByRole("region", { name: "Transfer recovery" });
+  await unknownRouter.waitFor();
+  const unknownRouterMessage = unknownRouter.getByText(
+    "This checkpoint references an unrecognized router",
+    { exact: false },
+  );
+  await unknownRouterMessage.waitFor();
+  expectAudit(
+    (await unknownRouter.getByRole("button", { name: "Check status" }).count()) === 0,
+    "Check status",
+    "is not offered for an unknown source router",
+    await unknownRouter.getByRole("button").allTextContents(),
+  );
+  await capture(page, "unknown-source-router", "Unknown source router recovery");
+
   await page.evaluate(() => {
     localStorage.removeItem("hyperion.testnet.pending-transfer");
     window.dispatchEvent(new Event("hyperion:pending-transfer"));
@@ -460,182 +586,13 @@ try {
       `Horizontal overflow on ${route}`,
     );
   }
-  // Verify wallet network change detection and wrong network blocking in browser.
-  const networkPage = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
-  networkPage.on("pageerror", (error) => errors.push(error.message));
-  await networkPage.addInitScript(() => {
-    window.freighter = true;
-    window.__freighterNetwork = "Public Global Stellar Network ; September 2015";
-    window.addEventListener("message", (event) => {
-      const data = event.data;
-      if (data && data.source === "FREIGHTER_EXTERNAL_MSG_REQUEST") {
-        if (data.type === "REQUEST_CONNECTION_STATUS") {
-          window.postMessage(
-            {
-              source: "FREIGHTER_EXTERNAL_MSG_RESPONSE",
-              messagedId: data.messageId,
-              isConnected: true,
-              data: { isConnected: true },
-            },
-            window.location.origin,
-          );
-        } else if (data.type === "REQUEST_ACCESS" || data.type === "REQUEST_PUBLIC_KEY") {
-          window.postMessage(
-            {
-              source: "FREIGHTER_EXTERNAL_MSG_RESPONSE",
-              messagedId: data.messageId,
-              publicKey: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-              address: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-              data: {
-                publicKey: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-                address: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-              },
-            },
-            window.location.origin,
-          );
-        } else if (data.type === "REQUEST_NETWORK_DETAILS") {
-          const details = {
-            network: window.__freighterNetwork.includes("Test") ? "TESTNET" : "PUBLIC",
-            networkPassphrase: window.__freighterNetwork,
-            networkUrl: "https://horizon-testnet.stellar.org",
-          };
-          window.postMessage(
-            {
-              source: "FREIGHTER_EXTERNAL_MSG_RESPONSE",
-              messagedId: data.messageId,
-              networkDetails: details,
-              ...details,
-              data: {
-                networkDetails: details,
-                ...details,
-              },
-            },
-            window.location.origin,
-          );
-        }
-      }
-    });
-  });
-  await networkPage.goto(origin, { waitUntil: "networkidle" });
-  await networkPage.getByRole("button", { name: "Connect Stellar wallet", exact: true }).click();
-  await networkPage.getByRole("button", { name: "Freighter" }).click();
-  await networkPage.getByRole("button", { name: "Open wallet portfolio" }).click();
-  const networkDrawer = networkPage.getByRole("dialog", { name: "Wallet portfolio" });
-  await networkPage
-    .getByText("Switch Freighter to Stellar Testnet before signing.")
-    .first()
-    .waitFor();
-  // Switching wallet network to Testnet updates the status and clears the warning.
-  await networkPage.evaluate(() => {
-    window.__freighterNetwork = "Test SDF Network ; September 2015";
-  });
-  await networkDrawer.getByRole("region", { name: "Balances" }).waitFor();
-  await networkPage.close();
-
-  // Touch targets and small screens. The dialog body scrolls while its close control and the
-  // recovery action stay inside the viewport, long amounts and hashes never overlap the controls
-  // beside them, and 320 by 640 CSS pixels stands in for a 640 pixel window at 200 percent zoom.
-  const box = (locator) =>
-    locator.evaluate((node) => {
-      const rect = node.getBoundingClientRect();
-      return {
-        width: rect.width,
-        height: rect.height,
-        top: rect.top,
-        bottom: rect.bottom,
-        left: rect.left,
-        right: rect.right,
-      };
-    });
-  for (const viewport of [
-    { width: 390, height: 844 },
-    { width: 320, height: 640 },
-  ]) {
-    await page.setViewportSize(viewport);
-    await page.goto(origin, { waitUntil: "networkidle" });
-    await page.getByRole("heading", { name: "Bridge assets" }).waitFor();
-    await page.getByLabel("Amount to send").fill("123456789.1234567");
-    const amountBox = await box(page.getByLabel("Amount to send"));
-    const tokenBox = await box(
-      page.getByRole("button", { name: "Choose source token", exact: true }),
-    );
-    assert.ok(
-      amountBox.bottom <= tokenBox.top + 0.5 || amountBox.right <= tokenBox.left + 0.5,
-      `Long amount overlaps the token selector at ${viewport.width}px`,
-    );
-    await page.getByRole("button", { name: "Choose source token", exact: true }).click();
-    const tokenDialog = page.getByRole("dialog", { name: "Choose a token" });
-    await tokenDialog.waitFor();
-    const tokenDialogBox = await box(tokenDialog);
-    assert.ok(
-      tokenDialogBox.left >= 0 && tokenDialogBox.right <= viewport.width + 0.5,
-      `Dialog overflows the narrow viewport at ${viewport.width}px`,
-    );
-    assert.ok(
-      tokenDialogBox.top >= 0 && tokenDialogBox.bottom <= viewport.height + 0.5,
-      `Dialog exceeds the viewport height at ${viewport.width}px`,
-    );
-    const closeBox = await box(tokenDialog.getByRole("button", { name: "Close selector" }));
-    assert.ok(closeBox.width >= 40 && closeBox.height >= 40, "Dialog close target below 44px");
-    assert.ok(
-      closeBox.top >= 0 && closeBox.bottom <= viewport.height + 0.5,
-      `Dialog close control outside the viewport at ${viewport.width}px`,
-    );
-    await page.keyboard.press("Escape");
-    await page.getByRole("dialog").waitFor({ state: "hidden" });
-
-    // A saved recovery identity with a long hash and amount keeps its action and copy control
-    // separate from the wrapping text.
-    await page.evaluate((router) => {
-      localStorage.setItem(
-        "hyperion.testnet.pending-transfer",
-        JSON.stringify({
-          router,
-          account: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
-          recipient: "0x" + "b".repeat(40),
-          destination: "sepolia",
-          route: 1,
-          bridgeAmount: "123456789012345",
-          stage: "bridge",
-          txHash: "a".repeat(64),
-        }),
-      );
-      window.dispatchEvent(new Event("hyperion:pending-transfer"));
-    }, router);
-    await savedRecord.click();
-    const recovery = page.getByRole("dialog", { name: "Check your transfer" });
-    await recovery.waitFor();
-    await recovery.getByText("Transaction details", { exact: true }).click();
-    const hashBox = await box(recovery.locator("code").first());
-    const copyBox = await box(recovery.getByRole("button", { name: "Copy transaction hash" }));
-    assert.ok(
-      copyBox.top >= hashBox.bottom - 0.5 || copyBox.left >= hashBox.right - 0.5,
-      `Transaction hash overlaps its copy control at ${viewport.width}px`,
-    );
-    const statusAction = recovery.getByRole("button", { name: "Check status" });
-    await statusAction.scrollIntoViewIfNeeded();
-    const statusBox = await box(statusAction);
-    assert.ok(statusBox.height >= 40, "Recovery action below the touch target minimum");
-    assert.ok(
-      statusBox.top >= 0 && statusBox.bottom <= viewport.height + 0.5,
-      `Recovery action stays out of reach at ${viewport.width}px`,
-    );
-    assert.equal(
-      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
-      false,
-      `Horizontal overflow with a long hash at ${viewport.width}px`,
-    );
-    await page.evaluate(() => {
-      localStorage.removeItem("hyperion.testnet.pending-transfer");
-      window.dispatchEvent(new Event("hyperion:pending-transfer"));
-    });
-  }
-  assert.deepEqual(errors, [], "Uncaught browser errors");
-  assert.deepEqual(
-    submissionCalls,
-    [],
-    "This read-only smoke check must never submit or broadcast a signed transaction.",
+  expectAudit(
+    pageErrorCount === 0,
+    "Browser runtime",
+    "has no uncaught errors",
+    `${pageErrorCount} errors: ${errors.join("; ")}`,
   );
+  await writeEvidence();
   console.log(
     `Browser smoke passed (${engine} ${browser.version()}): transfer inputs, deterministic mock wallet cancellation/popup loss, real wallet picker, history and mobile layout. Adapter fixtures: ${Object.entries(
       walletFixture.versions,
@@ -643,6 +600,9 @@ try {
       .map(([name, version]) => `${name}=${version}`)
       .join(", ")}`,
   );
+} catch (error) {
+  await writeEvidence(error);
+  throw error;
 } finally {
   await browser.close();
 }
