@@ -96,7 +96,7 @@ export function formatReviewTime(value: string | number | Date): string {
 }
 
 export function observationAge(observedAt: string, now: number | Date = Date.now()): string {
-  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  const nowMs = now instanceof Date ? now.getTime() : now;
   const observed = Date.parse(observedAt);
   if (!Number.isFinite(observed) || observed > nowMs) return "age unknown";
   const seconds = Math.floor((nowMs - observed) / 1000);
