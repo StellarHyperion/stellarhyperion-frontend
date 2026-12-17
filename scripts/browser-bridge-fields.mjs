@@ -21,6 +21,38 @@ async function checkInvalidColor(locator) {
     .toBe(true);
 }
 
+async function checkKeyboardViewport(page, field, error) {
+  await field.focus();
+  await page.setViewportSize({ width: 320, height: 360 });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(error).not.toHaveText("");
+  assert.equal(await field.getAttribute("aria-describedby"), await error.getAttribute("id"));
+  await field.scrollIntoViewIfNeeded();
+  const fieldState = await field.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    const scrollingElement = document.scrollingElement;
+    return {
+      active: document.activeElement === element,
+      visible: bounds.top >= 0 && bounds.bottom <= window.innerHeight,
+      scrollable:
+        !!scrollingElement && scrollingElement.scrollHeight > scrollingElement.clientHeight,
+      viewportHeight: window.innerHeight,
+    };
+  });
+  assert.equal(fieldState.viewportHeight, 360);
+  assert(
+    fieldState.active,
+    "the focused bridge field should stay active while the viewport resizes",
+  );
+  assert(
+    fieldState.visible,
+    "the focused bridge field should scroll fully into the keyboard viewport",
+  );
+  assert(fieldState.scrollable, "the bridge form should remain scrollable with the keyboard open");
+  await page.setViewportSize({ width: 390, height: 900 });
+}
+
 try {
   for (const width of [1280, 390]) {
     const page = await browser.newPage({
@@ -116,6 +148,8 @@ try {
     await expect(amount).toHaveAttribute("aria-invalid", "true");
     await expect(amount).toHaveValue("1.00000001");
     await expect(amount).toHaveAccessibleDescription(/up to 7 decimal places.*comma or period/i);
+    if (width === 390)
+      await checkKeyboardViewport(page, amount, page.locator("#send-amount-error"));
     await checkInvalidColor(bridge.locator('[data-invalid="true"]'));
     await expect(review).toBeDisabled();
     await amount.fill("١٢,٣٤٥٦٧٨");
@@ -141,6 +175,8 @@ try {
     await expect(review).toBeDisabled();
     await recipient.fill("0x123");
     await expect(recipient).toHaveAttribute("aria-invalid", "true");
+    if (width === 390)
+      await checkKeyboardViewport(page, recipient, page.locator("#recipient-error"));
     await checkInvalidColor(recipient);
     await expect(review).toBeDisabled();
     const balanceShortcuts = bridge.getByRole("button", { name: "Balance shortcuts" });
