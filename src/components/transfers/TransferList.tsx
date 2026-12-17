@@ -1,5 +1,6 @@
 "use client";
-import { transferRowIdentity } from "../../lib/transfer-filters";
+import { buildTransferDetailHref, transferRowIdentity } from "../../lib/transfer-filters";
+import type { TransferFilters } from "../../api/backend";
 
 import Link from "next/link";
 import { type ReactElement } from "react";
@@ -23,6 +24,7 @@ import styles from "./TransferList.module.css";
 
 interface TransferListProps {
   readonly transfers: readonly FormattedTransfer[];
+  readonly filters?: TransferFilters;
 }
 
 function getStageClass(stage: TransferLifecycleStage): string {
@@ -42,7 +44,7 @@ function getStageClass(stage: TransferLifecycleStage): string {
   }
 }
 
-export function TransferList({ transfers }: TransferListProps): ReactElement | null {
+export function TransferList({ transfers, filters }: TransferListProps): ReactElement | null {
   if (transfers.length === 0) return null;
 
   return (
@@ -219,7 +221,7 @@ export function TransferList({ transfers }: TransferListProps): ReactElement | n
               </span>
             </div>
             <Link
-              href={`/transfers/${encodeURIComponent(t.origin.txHash)}`}
+              href={buildTransferDetailHref(encodeURIComponent(t.origin.txHash), filters ?? {})}
               className={styles.inspectAction}
             >
               inspect transfer details

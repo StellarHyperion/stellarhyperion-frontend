@@ -311,7 +311,7 @@ function TransfersPageContent({ address }: { address?: string | null }) {
       {refreshing && transfers.length > 0 && (
         <p role="status">Refreshing indexed history before changing pages...</p>
       )}
-      {view.kind === "content" && <TransferList transfers={transfers} />}
+      {view.kind === "content" && <TransferList transfers={transfers} filters={validated.filters} />}
       <div className={styles.filterControls}>
         <button
           type="button"
