@@ -91,6 +91,12 @@ const english = {
     readonly time: string;
     readonly comparison: string;
   }) => `Checked ${time}. Comparison: ${comparison}.`,
+  recoveryDiagnostics: () => "Recovery diagnostic details",
+  recoveryDiagnosticsEmpty: () =>
+    "No recovery readings yet. Check a recovery export to load diagnostic details.",
+  recoveryDiagnosticsUpdating: () => "Updating recovery diagnostic readings...",
+  recoveryAuditElapsed: ({ elapsed }: { readonly elapsed: string }) =>
+    `Elapsed since check: ${elapsed}.`,
   recoveryAuditRecord: ({
     number,
     hash,

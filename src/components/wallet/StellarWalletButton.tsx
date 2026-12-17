@@ -3,6 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { useStellarWallet } from "../../wallets/stellar";
+import { WalletReturnNotice } from "../../wallets/stellar/WalletReturnNotice";
 import { Dialog } from "../common/Dialog";
 import WalletActivity from "./WalletActivity";
 import { WalletIdenticon } from "./WalletIdenticon";
@@ -61,6 +62,7 @@ export function StellarWalletButton() {
               {wallet.isReadOnly ? "Exit inspection" : "Disconnect"}
             </button>
           </div>
+          <WalletReturnNotice notice={wallet.walletReturn} onDismiss={wallet.clearWalletReturn} />
           {wallet.isReadOnly && <p>Read-only inspection</p>}
           {wallet.reconciliationRequired && (
             <div className={styles.actions} role="region" aria-label="Mode reconciliation">
@@ -114,7 +116,7 @@ export function StellarWalletButton() {
                 aria-label={view === "Assets" ? "Balances" : `${view} activity`}
               >
                 {view === "Assets" ? (
-                  <WalletPortfolio account={account} />
+                  <WalletPortfolio account={account} onNavigate={close} />
                 ) : (
                   <WalletActivity account={account} source={view} onNavigate={close} />
                 )}

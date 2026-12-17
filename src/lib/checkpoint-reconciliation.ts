@@ -1,11 +1,13 @@
 import {
   compareCheckpoints,
+  describeRecoveryImport,
   exportCheckpoint,
   importCheckpoint,
   checkpointNetworkMatches,
   type TransferCheckpoint,
 } from "../contracts/checkpoint";
 import { resolveCheckpointTransaction } from "../contracts/stellar";
+import { STELLAR_DEPLOYMENT } from "../config/testnet";
 
 export interface RecoveryAudit {
   auditVersion: 1;
@@ -70,10 +72,13 @@ export async function reconcileCheckpointImport(
 ): Promise<RecoveryAudit> {
   const candidate = importCheckpoint(raw);
   if (!candidate)
-    throw new Error("Invalid recovery export. Use a version 1 metadata file under 16 KB.");
+    throw new Error(
+      describeRecoveryImport(raw) ??
+        "Invalid recovery export. Use a version 1 metadata file under 16 KB.",
+    );
   if (!checkpointNetworkMatches(current) || !checkpointNetworkMatches(candidate))
     throw new Error(
-      "The recovery records belong to another network or deployment. Reconnect to their original deployment before checking.",
+      `The recovery records belong to another network or deployment (record deployment ${candidate.deploymentCommit ?? "unrecorded"}, this app deployment ${STELLAR_DEPLOYMENT.commit}). Reconnect to their original deployment before checking.`,
     );
   const comparison = compareCheckpoints(current, candidate);
   const records = await Promise.all(

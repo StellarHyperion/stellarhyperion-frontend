@@ -1,5 +1,6 @@
 "use client";
-import { transferRowIdentity } from "../../lib/transfer-filters";
+import { buildTransferDetailHref, transferRowIdentity } from "../../lib/transfer-filters";
+import type { TransferFilters } from "../../api/backend";
 
 import Link from "next/link";
 import { type ReactElement } from "react";
@@ -12,13 +13,18 @@ import {
   shortenAddress,
   shortenTxHash,
 } from "../../lib/format";
-import { getEvidenceAwareStage, hasVerifiedDestinationEvidence } from "../../lib/evidence";
+import {
+  destinationTransactionLinkLabel,
+  getEvidenceAwareStage,
+  hasVerifiedDestinationEvidence,
+} from "../../lib/evidence";
 import { EvidenceTimeline } from "./EvidenceTimeline";
 import { CopyableAddress } from "../bridge/AssetPicker";
 import styles from "./TransferList.module.css";
 
 interface TransferListProps {
   readonly transfers: readonly FormattedTransfer[];
+  readonly filters?: TransferFilters;
 }
 
 function getStageClass(stage: TransferLifecycleStage): string {
@@ -38,10 +44,8 @@ function getStageClass(stage: TransferLifecycleStage): string {
   }
 }
 
-export function TransferList({ transfers }: TransferListProps): ReactElement {
-  if (transfers.length === 0) {
-    return <div className={styles.emptyState}>No transfers matched the selected filters.</div>;
-  }
+export function TransferList({ transfers, filters }: TransferListProps): ReactElement | null {
+  if (transfers.length === 0) return null;
 
   return (
     <div className={styles.transferList} role="feed" aria-label="Transfers list">
@@ -134,7 +138,7 @@ export function TransferList({ transfers }: TransferListProps): ReactElement {
                       href={getExplorerUrl(t.destination.chain, "tx", t.destination.txHash)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-label={`View destination transaction ${t.destination.txHash} on ${t.destination.chain} explorer`}
+                      aria-label={`${destinationTransactionLinkLabel(t)} ${t.destination.txHash} on ${t.destination.chain} explorer`}
                       className={styles.explorerLink}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -217,7 +221,7 @@ export function TransferList({ transfers }: TransferListProps): ReactElement {
               </span>
             </div>
             <Link
-              href={`/transfers/${encodeURIComponent(t.origin.txHash)}`}
+              href={buildTransferDetailHref(encodeURIComponent(t.origin.txHash), filters ?? {})}
               className={styles.inspectAction}
             >
               inspect transfer details

@@ -47,6 +47,21 @@ describe("delivery proof state", () => {
       "delivered",
     );
   });
+  it("does not report delivered when a destination proof revision is invalidated", () => {
+    expect(
+      deliveryProofState(
+        transfer({
+          proofRevision: {
+            status: "invalidated",
+            previousTxHash: "b".repeat(64),
+            replacementTxHash: null,
+            reason: "destination reorg",
+          },
+        }),
+        { status: "confirmed", txHash: "a".repeat(64) },
+      ),
+    ).toBe("unresolved");
+  });
   it("keeps failed and unresolved evidence distinct", () => {
     expect(deliveryProofState(transfer({ stage: "failed" }), null)).toBe("failed");
     expect(deliveryProofState(null, { status: "confirmed", txHash: "a".repeat(64) })).toBe(
