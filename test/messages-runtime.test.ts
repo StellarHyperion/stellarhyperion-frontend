@@ -59,9 +59,15 @@ describe("typed transaction messages", () => {
     expect(() => parseUnits(input.replace(".", ","), 7)).toThrow();
     expect(amountLabel(1_000_001n, 6, "USDC")).toBe("1.000001 USDC");
     expect(amountLabel(1n, 7, "XLM")).toBe("0.0000001 XLM");
-    expect(validateAmount("1.0000001", catalog)).toEqual({ valid: true, units: 10_000_001n });
+    expect(validateAmount("1.0000001", catalog)).toEqual({
+      valid: true,
+      units: 10_000_001n,
+      normalized: "1.0000001",
+    });
     expect(
-      validateAmount("1,0000001", { amountPrecision: () => "Utilisez un point pour les montants" }),
+      validateAmount("1,00000001", {
+        amountPrecision: () => "Utilisez un point pour les montants",
+      }),
     ).toEqual({ valid: false, message: "Utilisez un point pour les montants" });
   });
 

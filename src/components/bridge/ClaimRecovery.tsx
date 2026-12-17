@@ -28,13 +28,44 @@ import {
   useTransferCheckpoint,
   type ClaimSettlementCheckpoint,
 } from "../../contracts/checkpoint";
+import {
+  claimSupportContext,
+  claimSupportHref,
+  claimSupportSummary,
+} from "../../lib/claim-support";
 import { settlementPhaseMessage } from "../../lib/messages";
 import { useMessages, useTranslations } from "../../lib/runtime-capabilities-context";
 import { useStellarWallet } from "../../wallets";
 import type { WalletApprovalProvenance } from "../../wallets/stellar";
-import { ApprovalDetails } from "./ApprovalDetails";
+import { ApprovalDetails, type ExactApprovalAmount } from "./ApprovalDetails";
 import { CopyableAddress } from "./AssetPicker";
 import styles from "./Bridge.module.css";
+
+function claimApprovalAmounts(claims: readonly PendingClaim[]): ExactApprovalAmount[] {
+  const amounts: ExactApprovalAmount[] = [];
+  for (const claim of claims) {
+    const isUsdc = claim.token === TESTNET.token;
+    const decimals = isUsdc ? 7 : null;
+    const unit = isUsdc ? "USDC" : claim.token;
+    amounts.push({
+      label: `Claim ${claim.id.toString()} recorded entitlement`,
+      raw: claim.amount,
+      decimals,
+      unit,
+      kind: "estimate",
+    });
+    if (claim.custody.status === "verified" && claim.custody.routerBalance !== null) {
+      amounts.push({
+        label: `Claim ${claim.id.toString()} router token custody`,
+        raw: claim.custody.routerBalance,
+        decimals,
+        unit,
+        kind: "exact",
+      });
+    }
+  }
+  return amounts;
+}
 
 export function ClaimRecovery() {
   const message = useMessages();
@@ -314,6 +345,10 @@ export function ClaimRecovery() {
   };
   const settleOne = (claim: PendingClaim) => settleReviewed([claim]);
   const settle = () => settleReviewed(claims);
+  const supportContext = claimSupportContext([
+    ...claims.map((claim) => claim.id),
+    ...(checkpoint ? claimSettlementIdentities(checkpoint).map((claim) => claim.claimId) : []),
+  ]);
   return (
     <section
       id="claim-recovery"
@@ -334,6 +369,19 @@ export function ClaimRecovery() {
           Review parked claims from the indexer or enter claim numbers. Every recipient and amount
           below is re-read from the deployed Stellar router before signing.
         </p>
+        <section aria-labelledby="claim-support-heading">
+          <h2 id="claim-support-heading">Claim support</h2>
+          <p className={styles.reviewNote}>
+            Public context you may choose to share: {claimSupportSummary(supportContext)}.
+          </p>
+          <p>
+            Support uses the public GitHub issue form. No file, address, recipient or wallet
+            information is sent automatically. Add it only if you choose to.
+          </p>
+          <a href={claimSupportHref(supportContext)} target="_blank" rel="noopener noreferrer">
+            Open claim support on GitHub
+          </a>
+        </section>
         {claimStorageError && (
           <p role="alert" className={styles.error}>
             {claimStorageError}
@@ -461,7 +509,10 @@ export function ClaimRecovery() {
                     claim.eligibility.status !== "unknown" &&
                     claimApproval && (
                       <>
-                        <ApprovalDetails approval={claimApproval} />
+                        <ApprovalDetails
+                          approval={claimApproval}
+                          amounts={claimApprovalAmounts([claim])}
+                        />
                         <button
                           type="button"
                           disabled={
@@ -485,7 +536,10 @@ export function ClaimRecovery() {
             )}
             {claims.length > 1 && batchSupported === true && claimApproval && (
               <>
-                <ApprovalDetails approval={claimApproval} />
+                <ApprovalDetails
+                  approval={claimApproval}
+                  amounts={claimApprovalAmounts(claims.filter((claim) => !claim.settled))}
+                />
                 <button
                   type="button"
                   disabled={
