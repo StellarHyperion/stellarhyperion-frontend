@@ -914,3 +914,51 @@ describe("Wallet network detection", () => {
     expect(api.lobstr.signTransaction).not.toHaveBeenCalled();
   });
 });
+
+describe("wallet initialization race regression", () => {
+  it("keeps the newer adapter connection when the older adapter resolves last", async () => {
+    let finishOlder!: (address: string) => void;
+    let finishNewer!: (address: string) => void;
+    const olderAdapter = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          finishOlder = resolve;
+        }),
+    );
+    const newerAdapter = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          finishNewer = resolve;
+        }),
+    );
+    const tracker = createGenerationTracker();
+    let activeWallet: { adapter: string; address: string } | null = null;
+
+    const initialize = async (adapter: string, request: () => Promise<string>) => {
+      const issuedGeneration = tracker.value();
+      try {
+        const address = await tracker.run(() => request());
+        if (tracker.value() === issuedGeneration) activeWallet = { adapter, address };
+      } catch {
+        // A superseded adapter initialization is intentionally discarded.
+      }
+    };
+
+    const older = initialize("older-adapter", olderAdapter);
+    await vi.waitFor(() => expect(olderAdapter).toHaveBeenCalledOnce());
+
+    tracker.advance();
+    const newer = initialize("newer-adapter", newerAdapter);
+    await vi.waitFor(() => expect(newerAdapter).toHaveBeenCalledOnce());
+
+    const newerAddress = Keypair.random().publicKey();
+    finishNewer(newerAddress);
+    await newer;
+    expect(activeWallet).toEqual({ adapter: "newer-adapter", address: newerAddress });
+
+    // The old adapter responds after the new connection is already active.
+    finishOlder(Keypair.random().publicKey());
+    await older;
+    expect(activeWallet).toEqual({ adapter: "newer-adapter", address: newerAddress });
+  });
+});

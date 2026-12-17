@@ -3,7 +3,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { exportCheckpoint, importCheckpoint } from "../src/contracts/checkpoint";
 import type { RecoveryAudit } from "../src/lib/checkpoint-reconciliation";
-import { formatElapsedTime, recoveryDiagnosticReadings } from "../src/lib/recovery-diagnostics";
+import {
+  formatElapsedTime,
+  recoveryDiagnosticReadings,
+  recoveryLookupStatus,
+} from "../src/lib/recovery-diagnostics";
 
 const metadata = exportCheckpoint({
   router: "CCXPCT3YFLVANSF3AQMYCCZVGCMLTURAYQ6O6DYGQJMTKVYQL6NTOC2V",
@@ -72,5 +76,50 @@ describe("Recovery diagnostics across local midnight", () => {
     expect(component).toContain("setInterval");
     expect(component).not.toContain("autoFocus");
     expect(component).not.toContain("autofocus");
+  });
+
+  it("distinguishes unknown, cached, and current lookup observations", () => {
+    const now = Date.parse("2026-12-17T12:00:00.000Z");
+    const earlierSuccess = "2026-12-17T11:55:00.000Z";
+    const failedAttempt = "2026-12-17T11:59:30.000Z";
+
+    // Unknown: no successful lookup yet (initial or after a failed first attempt).
+    expect(recoveryLookupStatus(null, null, false, now)).toEqual({
+      state: "unknown",
+      lastSuccessAt: null,
+      lastSuccessElapsed: null,
+      lastAttemptAt: null,
+      lastAttemptElapsed: null,
+      lastAttemptFailed: false,
+    });
+    expect(recoveryLookupStatus(null, failedAttempt, true, now)).toEqual({
+      state: "unknown",
+      lastSuccessAt: null,
+      lastSuccessElapsed: null,
+      lastAttemptAt: failedAttempt,
+      lastAttemptElapsed: "30 seconds ago",
+      lastAttemptFailed: true,
+    });
+
+    // Cached: earlier successful observation preserved when a later refresh fails.
+    expect(recoveryLookupStatus(earlierSuccess, failedAttempt, true, now)).toEqual({
+      state: "cached",
+      lastSuccessAt: earlierSuccess,
+      lastSuccessElapsed: "5 minutes ago",
+      lastAttemptAt: failedAttempt,
+      lastAttemptElapsed: "30 seconds ago",
+      lastAttemptFailed: true,
+    });
+
+    // Current: latest lookup succeeded.
+    const currentSuccess = "2026-12-17T11:59:58.000Z";
+    expect(recoveryLookupStatus(currentSuccess, currentSuccess, false, now)).toEqual({
+      state: "current",
+      lastSuccessAt: currentSuccess,
+      lastSuccessElapsed: "2 seconds ago",
+      lastAttemptAt: currentSuccess,
+      lastAttemptElapsed: "2 seconds ago",
+      lastAttemptFailed: false,
+    });
   });
 });

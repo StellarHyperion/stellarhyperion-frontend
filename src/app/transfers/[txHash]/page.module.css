@@ -41,3 +41,32 @@
   background: var(--surface-panel);
   border-color: var(--edge-color-strong);
 }
+
+.activityTransport {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--edge-color);
+  border-radius: var(--radius-control);
+  background: var(--surface-well);
+  overflow-wrap: anywhere;
+}
+
+.activityTransport h3,
+.activityTransport p {
+  margin: 0;
+}
+
+.activityTransport p,
+.activityTransport li {
+  color: var(--text-secondary);
+  font-size: var(--type-mono-sm-size);
+}
+
+.activityTransport ol {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}

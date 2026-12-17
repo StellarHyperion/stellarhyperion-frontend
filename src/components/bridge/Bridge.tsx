@@ -1,5 +1,10 @@
 "use client";
-import { ApprovalDetails, ApprovalPhaseStatus, type ExactApprovalAmount } from "./ApprovalDetails";
+import {
+  ApprovalDetails,
+  ApprovalPhaseStatus,
+  approvalInputChangeSummary,
+  type ExactApprovalAmount,
+} from "./ApprovalDetails";
 import { CheckpointRecoveryInspector } from "./CheckpointRecoveryInspector";
 import { rememberLocalTransfer } from "../../lib/local-transfers";
 import { FeeUnavailableError } from "../../lib/relay-budget";
@@ -97,6 +102,8 @@ import {
   useTransferCheckpoint,
   getTransferCheckpoint,
   checkpointIdentity,
+  checkpointRecoveryIssue,
+  useCheckpointRecordInspection,
   type TransferCheckpoint,
 } from "../../contracts/checkpoint";
 import { AsyncGeneration } from "../../lib/async-generation";
@@ -401,76 +408,124 @@ function QuoteDetails({
   const breakdown = quoteBreakdown(quote);
 
   return (
-    <dl className={styles.summary}>
-      <div>
-        <dt>{message("sourceDebitLabel")}</dt>
-        <dd>{amountLabel(breakdown.actualSourceDebit, 7, "USDC", translations)}</dd>
-      </div>
-      <div>
-        <dt>{message("protocolFeeLabel")}</dt>
-        <dd>{amountLabel(breakdown.protocolFee, 7, "USDC", translations)}</dd>
-      </div>
-      {breakdown.retainedDust > 0n && (
+    <>
+      <dl className={styles.summary}>
         <div>
-          <dt>Stays in your wallet</dt>
-          <dd>{amountLabel(breakdown.retainedDust, 7, "USDC", translations)}</dd>
+          <dt>{message("sourceDebitLabel")}</dt>
+          <dd>{amountLabel(breakdown.actualSourceDebit, 7, "USDC", translations)}</dd>
         </div>
-      )}
-      <div>
-        <dt>{message(quote.route === 0 ? "circleEstimateLabel" : "axelarEstimateLabel")}</dt>
-        <dd>
-          {amountLabel(
-            quote.estimatedRelayGas ?? quote.relayGas,
-            7,
-            quote.route === 0 ? "USDC" : "XLM",
-            translations,
-          )}
-        </dd>
-      </div>
-      <div>
-        <dt>{message(quote.route === 0 ? "circleBudgetLabel" : "axelarBudgetLabel")}</dt>
-        <dd>{amountLabel(quote.relayGas, 7, quote.route === 0 ? "USDC" : "XLM", translations)}</dd>
-      </div>
-      {resourceFee !== undefined && (
         <div>
-          <dt>{message("resourceFeeLabel")}</dt>
-          <dd>{amountLabel(resourceFee, 7, "XLM", translations)}</dd>
+          <dt>{message("protocolFeeLabel")}</dt>
+          <dd>{amountLabel(breakdown.protocolFee, 7, "USDC", translations)}</dd>
         </div>
-      )}
-      {networkFee !== undefined && (
+        {breakdown.retainedDust > 0n && (
+          <div>
+            <dt>Stays in your wallet</dt>
+            <dd>{amountLabel(breakdown.retainedDust, 7, "USDC", translations)}</dd>
+          </div>
+        )}
         <div>
-          <dt>{message("networkFeeLabel")}</dt>
-          <dd>{amountLabel(networkFee, 7, "XLM", translations)}</dd>
+          <dt>{message(quote.route === 0 ? "circleEstimateLabel" : "axelarEstimateLabel")}</dt>
+          <dd>
+            {amountLabel(
+              quote.estimatedRelayGas ?? quote.relayGas,
+              7,
+              quote.route === 0 ? "USDC" : "XLM",
+              translations,
+            )}
+          </dd>
         </div>
-      )}
-      {simulating && (
         <div>
-          <dt>{message("resourceFeeLabel")}</dt>
-          <dd>Estimating simulation...</dd>
+          <dt>{message(quote.route === 0 ? "circleBudgetLabel" : "axelarBudgetLabel")}</dt>
+          <dd>
+            {amountLabel(quote.relayGas, 7, quote.route === 0 ? "USDC" : "XLM", translations)}
+          </dd>
         </div>
-      )}
-      {simulationError && (
+        {resourceFee !== undefined && (
+          <div>
+            <dt>{message("resourceFeeLabel")}</dt>
+            <dd>{amountLabel(resourceFee, 7, "XLM", translations)}</dd>
+          </div>
+        )}
+        {networkFee !== undefined && (
+          <div>
+            <dt>{message("networkFeeLabel")}</dt>
+            <dd>{amountLabel(networkFee, 7, "XLM", translations)}</dd>
+          </div>
+        )}
+        {simulating && (
+          <div>
+            <dt>{message("resourceFeeLabel")}</dt>
+            <dd>Estimating simulation...</dd>
+          </div>
+        )}
+        {simulationError && (
+          <div>
+            <dt>Simulation status</dt>
+            <dd>Simulation failed</dd>
+          </div>
+        )}
         <div>
-          <dt>Simulation status</dt>
-          <dd>Simulation failed</dd>
+          <dt>{message("receivedMinimumLabel")}</dt>
+          <dd>
+            {amountLabel(
+              quote.destinationAmount,
+              destinationDecimals(quote.route),
+              receiveSymbol(quote.route),
+              translations,
+            )}
+          </dd>
         </div>
-      )}
-      <div>
-        <dt>{message("receivedMinimumLabel")}</dt>
-        <dd>
-          {amountLabel(
-            quote.destinationAmount,
-            destinationDecimals(quote.route),
-            receiveSymbol(quote.route),
-            translations,
-          )}
-        </dd>
-      </div>
-      <div>
-        <dt>Refund disclosure</dt>
-        <dd>{quote.route === 0 ? "Provider-dependent" : "Provider-dependent; not guaranteed"}</dd>
-      </div>
-    </dl>
+        <div>
+          <dt>Refund disclosure</dt>
+          <dd>{quote.route === 0 ? "Provider-dependent" : "Provider-dependent; not guaranteed"}</dd>
+        </div>
+      </dl>
+      <details className={styles.routeDetails}>
+        <summary>
+          <span>Source and destination network-fee comparison</span>
+          <span>
+            Fee comparison <ChevronDown size={13} aria-hidden="true" />
+          </span>
+        </summary>
+        <dl className={styles.summary} aria-label="Source and destination network fees">
+          <div>
+            <dt>Source Stellar network fee</dt>
+            <dd>
+              {networkFee !== undefined
+                ? amountLabel(networkFee, 7, "XLM", translations)
+                : simulating
+                  ? "Simulation pending"
+                  : "Unknown; no verified simulation value"}
+            </dd>
+          </div>
+          <div>
+            <dt>Destination network fee</dt>
+            <dd>Unknown; no verified destination fee is available in this quote.</dd>
+          </div>
+          <div>
+            <dt>Source token debit</dt>
+            <dd>{amountLabel(breakdown.actualSourceDebit, 7, "USDC", translations)}</dd>
+          </div>
+          <div>
+            <dt>Provider relay budget (separate)</dt>
+            <dd>
+              {amountLabel(
+                quote.relayGas,
+                7,
+                quote.route === 0 ? "USDC" : "XLM",
+                translations,
+              )}
+            </dd>
+          </div>
+        </dl>
+        <p className={styles.reviewNote}>
+          The Stellar network fee is shown separately from the USDC source-token debit.
+          Destination network fees are not estimated or invented when verified data is unavailable.
+          Provider relay budgets are distinct from network fees.
+        </p>
+      </details>
+    </>
   );
 }
 
@@ -698,6 +753,7 @@ function PendingTransferDialog({
   >(null);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<LiveQuote | null>(null);
+  const [reviewedAt, setReviewedAt] = useState<string | null>(null);
   const currentAccount = useRef(wallet.address);
   useLayoutEffect(() => {
     currentAccount.current = wallet.address;
@@ -716,6 +772,7 @@ function PendingTransferDialog({
   const activeDeployment = checkpoint.router === TESTNET.router && !archivedDeployment;
   const sameAccount = wallet.address === checkpoint.account;
   const sameNetwork = checkpointNetworkMatches(checkpoint);
+  const integrityIssue = checkpointRecoveryIssue(checkpoint);
   const actionRef = useRef<HTMLButtonElement>(null);
   const recoveryMessageRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -744,6 +801,29 @@ function PendingTransferDialog({
   const recoveryOwner = JSON.stringify([checkpoint, wallet.address]);
   const ownerRef = useRef(recoveryOwner);
   const requestRef = useRef<AbortController | null>(null);
+  const navigationEpoch = useRef(0);
+  const confirmationEpoch = useRef<number | null>(null);
+  useEffect(() => {
+    const interrupt = () => {
+      navigationEpoch.current += 1;
+      confirmationEpoch.current = null;
+      requestRef.current?.abort();
+      requestRef.current = null;
+      setConfirmingCancel(false);
+      setChecking(false);
+      setReview(null);
+      setReviewedIntent(null);
+      setCardSimulation(null);
+      setCardSimError(null);
+      setCardDiff(null);
+    };
+    window.addEventListener("popstate", interrupt);
+    window.addEventListener("hashchange", interrupt);
+    return () => {
+      window.removeEventListener("popstate", interrupt);
+      window.removeEventListener("hashchange", interrupt);
+    };
+  }, []);
   useLayoutEffect(() => {
     ownerRef.current = recoveryOwner;
     requestRef.current?.abort();
@@ -753,13 +833,14 @@ function PendingTransferDialog({
     };
   }, [recoveryOwner]);
   const visibleCurrent = checked?.owner === recoveryOwner ? checked : null;
-  const sourceStatus =
-    sourceResult?.txHash === checkpoint.txHash && sourceResult.status !== "pending"
+  const sourceStatus = integrityIssue
+    ? undefined
+    : sourceResult?.txHash === checkpoint.txHash && sourceResult.status !== "pending"
       ? sourceResult.status
       : visibleCurrent?.status;
   const waitingForDelivery = checkpoint.stage === "bridge" && sourceStatus === "confirmed";
   const delivered = delivery === "delivered";
-  const terminal = delivered || sourceStatus === "failed";
+  const terminal = !integrityIssue && (delivered || sourceStatus === "failed");
   const readDelivery = async (signal: AbortSignal) => {
     try {
       const record = await fetchTransferByTx(checkpoint.txHash, signal);
@@ -800,6 +881,10 @@ function PendingTransferDialog({
   );
   const check = async () => {
     if (checking || busy || requestRef.current) return;
+    if (integrityIssue) {
+      setError(integrityIssue);
+      return;
+    }
     if (!sameNetwork) {
       setError(
         "This checkpoint belongs to a different Stellar network. Reconnect to Testnet before checking it.",
@@ -809,10 +894,12 @@ function PendingTransferDialog({
     const controller = new AbortController();
     requestRef.current = controller;
     const owner = recoveryOwner;
+    const epoch = navigationEpoch.current;
     const active = () => {
       const saved = getTransferCheckpoint();
       return (
         !controller.signal.aborted &&
+        epoch === navigationEpoch.current &&
         ownerRef.current === owner &&
         saved !== null &&
         checkpointIdentity(saved) === checkpointIdentity(checkpoint) &&
@@ -830,6 +917,7 @@ function PendingTransferDialog({
       const result = await resolveCheckpointTransaction(checkpoint, controller.signal);
       if (!active()) return;
       setReview(null);
+      setReviewedAt(null);
       setReviewedIntent(null);
       setCardSimulation(null);
       setCardDiff(null);
@@ -866,6 +954,7 @@ function PendingTransferDialog({
         );
         if (!active()) return;
         setReview(nextQuote);
+        setReviewedAt(new Date().toISOString());
         setReviewedIntent(
           makeReviewedIntent(
             checkpoint.account,
@@ -909,6 +998,10 @@ function PendingTransferDialog({
     }
   };
   const continueBridge = async () => {
+    if (integrityIssue) {
+      setError(integrityIssue);
+      return;
+    }
     if (!runtimeSigningAvailable(runtime.capabilities, checkpoint.route)) {
       setError(message("runtimeUnknown"));
       return;
@@ -936,10 +1029,12 @@ function PendingTransferDialog({
     const controller = new AbortController();
     requestRef.current = controller;
     const owner = recoveryOwner;
+    const epoch = navigationEpoch.current;
     const active = () => {
       const saved = getTransferCheckpoint();
       return (
         !controller.signal.aborted &&
+        epoch === navigationEpoch.current &&
         ownerRef.current === owner &&
         saved !== null &&
         checkpointIdentity(saved) === checkpointIdentity(checkpoint) &&
@@ -1021,6 +1116,7 @@ function PendingTransferDialog({
               },
         );
         setReview(null);
+        setReviewedAt(null);
         setReviewedIntent(null);
         setCardSimulation(null);
         setCardDiff(null);
@@ -1041,6 +1137,11 @@ function PendingTransferDialog({
   };
   const resetRecovered = async (dismiss = false) => {
     if (checking || busy || requestRef.current) return;
+    if (dismiss && confirmationEpoch.current !== navigationEpoch.current) {
+      confirmationEpoch.current = null;
+      setConfirmingCancel(false);
+      return;
+    }
     setChecking(true);
     setError(null);
     try {
@@ -1070,50 +1171,54 @@ function PendingTransferDialog({
           : delivery === "unverified"
             ? "Confirmed on Stellar. Hyperion couldn’t verify a matching destination payment."
             : `Confirmed on Stellar. Delivery on ${destinationName} hasn’t been verified yet.`;
-  const title = delivered
-    ? "Transfer delivered"
-    : sourceStatus === "failed"
-      ? conversion
-        ? "Conversion failed"
-        : "Transfer failed"
-      : confirmingCancel
-        ? canCancelBridge
-          ? "Cancel this bridge?"
-          : "Dismiss this saved record?"
-        : waitingForDelivery
-          ? delivery === "unavailable"
-            ? "Delivery status unavailable"
-            : delivery === "unverified"
-              ? "Delivery not verified"
-              : "Waiting for delivery"
-          : conversion && sourceStatus === "confirmed"
-            ? "Conversion complete"
-            : "Check your transfer";
-  const status = delivered
-    ? `Your transfer arrived on ${destinationName}.`
-    : sourceStatus === "failed"
-      ? "The transaction failed on Stellar. Nothing was sent to the destination."
-      : confirmingCancel
-        ? canCancelBridge
-          ? "The conversion is complete. Your USDC stays in your Stellar wallet and won’t be sent."
-          : "This lets you start a new transfer. It does not cancel anything already sent to Stellar. Check your wallet activity before retrying the same transfer."
-        : busy
-          ? "Waiting for Stellar to confirm your transaction."
-          : !sameNetwork
-            ? archivedDeployment
-              ? "This transfer was saved on an older bridge. Keep the transaction details for recovery."
-              : "This transfer was saved on another network. Keep the transaction details for recovery."
-            : waitingForDelivery
-              ? deliveryMessage
-              : reconnect
-                ? "Connect the wallet you used for the conversion to continue."
-                : conversion && sourceStatus === "confirmed"
-                  ? activeDeployment
-                    ? "Your USDC is ready. Review the bridge to send it to the destination."
-                    : "The USDC is in your wallet. This saved transfer uses an older route and can’t be continued here."
-                  : visibleCurrent?.status === "unknown"
-                    ? "Stellar hasn’t confirmed this transaction. Check again, or dismiss the record if you weren’t expecting a transfer."
-                    : "This browser saved a record, but that doesn’t mean a transfer was sent. Check its status or dismiss it.";
+  const title = integrityIssue
+    ? "Invalid saved transfer"
+    : delivered
+      ? "Transfer delivered"
+      : sourceStatus === "failed"
+        ? conversion
+          ? "Conversion failed"
+          : "Transfer failed"
+        : confirmingCancel
+          ? canCancelBridge
+            ? "Cancel this bridge?"
+            : "Dismiss this saved record?"
+          : waitingForDelivery
+            ? delivery === "unavailable"
+              ? "Delivery status unavailable"
+              : delivery === "unverified"
+                ? "Delivery not verified"
+                : "Waiting for delivery"
+            : conversion && sourceStatus === "confirmed"
+              ? "Conversion complete"
+              : "Check your transfer";
+  const status = integrityIssue
+    ? "This saved checkpoint has invalid recovery bindings. Inspect its details; continuation is blocked and no transaction will be resubmitted."
+    : delivered
+      ? `Your transfer arrived on ${destinationName}.`
+      : sourceStatus === "failed"
+        ? "The transaction failed on Stellar. Nothing was sent to the destination."
+        : confirmingCancel
+          ? canCancelBridge
+            ? "The conversion is complete. Your USDC stays in your Stellar wallet and won’t be sent."
+            : "This lets you start a new transfer. It does not cancel anything already sent to Stellar. Check your wallet activity before retrying the same transfer."
+          : busy
+            ? "Waiting for Stellar to confirm your transaction."
+            : !sameNetwork
+              ? archivedDeployment
+                ? "This transfer was saved on an older bridge. Keep the transaction details for recovery."
+                : "This transfer was saved on another network. Keep the transaction details for recovery."
+              : waitingForDelivery
+                ? deliveryMessage
+                : reconnect
+                  ? "Connect the wallet you used for the conversion to continue."
+                  : conversion && sourceStatus === "confirmed"
+                    ? activeDeployment
+                      ? "Your USDC is ready. Review the bridge to send it to the destination."
+                      : "The USDC is in your wallet. This saved transfer uses an older route and can’t be continued here."
+                    : visibleCurrent?.status === "unknown"
+                      ? "Stellar hasn’t confirmed this transaction. Check again, or dismiss the record if you weren’t expecting a transfer."
+                      : "This browser saved a record, but that doesn’t mean a transfer was sent. Check its status or dismiss it.";
   return (
     <Dialog
       id="pending-recovery"
@@ -1128,6 +1233,7 @@ function PendingTransferDialog({
               onClick={() => {
                 if (!confirmingCancel) {
                   setError(null);
+                  confirmationEpoch.current = navigationEpoch.current;
                   setConfirmingCancel(true);
                 } else if (canCancelBridge) void resetRecovered();
                 else void resetRecovered(true);
@@ -1152,14 +1258,17 @@ function PendingTransferDialog({
               className={styles.primary}
               disabled={
                 checking ||
+                (!!integrityIssue && !confirmingCancel && !terminal) ||
                 (reconnect && wallet.isConnecting) ||
                 (!sameNetwork && !confirmingCancel && !terminal)
               }
               onClick={() => {
                 if (busy) onStopWaiting?.();
                 else if (terminal) void resetRecovered();
-                else if (confirmingCancel) setConfirmingCancel(false);
-                else if (reconnect) void wallet.connect();
+                else if (confirmingCancel) {
+                  confirmationEpoch.current = null;
+                  setConfirmingCancel(false);
+                } else if (reconnect) void wallet.connect();
                 else void check();
               }}
             >
@@ -1190,7 +1299,7 @@ function PendingTransferDialog({
         id="pending-recovery-message"
         className={styles.reviewNote}
         ref={recoveryMessageRef}
-        role="status"
+        role={integrityIssue ? "alert" : "status"}
         tabIndex={-1}
       >
         {status}
@@ -1217,6 +1326,30 @@ function PendingTransferDialog({
           </summary>
           <div className={styles.transactionIdentity}>
             <span>Source transaction on Stellar Testnet</span>
+            <dl aria-label="Saved checkpoint integrity details">
+              <div>
+                <dt>Router</dt>
+                <dd className={styles.address}>{checkpoint.router}</dd>
+              </div>
+              <div>
+                <dt>Network</dt>
+                <dd>{checkpoint.networkPassphrase ?? TESTNET.networkPassphrase}</dd>
+              </div>
+              <div>
+                <dt>Stage</dt>
+                <dd>{checkpoint.stage}</dd>
+              </div>
+              <div>
+                <dt>Amount in stroops</dt>
+                <dd className={styles.address}>{checkpoint.bridgeAmount}</dd>
+              </div>
+              <div>
+                <dt>Destination</dt>
+                <dd>
+                  {checkpoint.destination} · route {checkpoint.route}
+                </dd>
+              </div>
+            </dl>
             <div className={styles.transactionIdentityValue}>
               <CopyableAddress value={checkpoint.txHash} label="transaction hash" />
             </div>
@@ -1271,6 +1404,7 @@ function PendingTransferDialog({
           onClose={() => {
             if (!checking) {
               setReview(null);
+              setReviewedAt(null);
               setReviewedIntent(null);
               setCardSimulation(null);
               setCardSimError(null);
@@ -1284,6 +1418,7 @@ function PendingTransferDialog({
                 disabled={checking}
                 onClick={() => {
                   setReview(null);
+                  setReviewedAt(null);
                   setCardSimulation(null);
                   setCardSimError(null);
                 }}
@@ -1323,12 +1458,14 @@ function PendingTransferDialog({
               account: checkpoint.account,
               network: TESTNET.networkPassphrase,
               operation: "bridge",
+              ...(reviewedAt ? { reviewedAt } : {}),
             }}
             amounts={buildBridgeApprovalAmounts({
               bridge: review,
               simulation: cardSimulation,
               message,
             })}
+            quote={review}
           />
           <QuoteDetails quote={review} simulation={cardSimulation} />
           {cardDiff && (
@@ -1372,8 +1509,7 @@ export function Bridge() {
   const runtime = useRuntimeCapabilities();
   const wallet = useStellarWallet();
   const checkpoint = useTransferCheckpoint();
-  const searchParams = useSearchParams();
-  const searchString = searchParams.toString();
+  const checkpointInspection = useCheckpointRecordInspection();
   const [openedRecovery, setOpenedRecovery] = useState<string | null>(null);
   const recoveryKey = checkpoint ? recoveryDialogKey(checkpoint) : null;
   const recoveryOpen = recoveryKey !== null && openedRecovery === recoveryKey;
@@ -1479,6 +1615,7 @@ export function Bridge() {
     intent: ReviewedIntentSnapshot;
     addTrustline: boolean;
     simulation: SimulatedOperation | null;
+    representationAcknowledged: boolean;
   } | null>(null);
   const [reserve, setReserve] = useState<TrustlineReservePreview | null>(null);
   const [reserveError, setReserveError] = useState<string | null>(null);
@@ -1857,6 +1994,7 @@ export function Bridge() {
     }
     if (
       !reviewed ||
+      !reviewed.representationAcknowledged ||
       !wallet.address ||
       !amountValidation.valid ||
       busy ||
@@ -1905,7 +2043,17 @@ export function Bridge() {
       setReviewing(false);
       setReviewed(null);
       setReviewApproval(null);
-      setError("The reviewed transfer intent changed. Review the updated path before signing.");
+      const current = liveReview.current;
+      setError(
+        approvalInputChangeSummary(
+          {
+            recipient: reviewed.intent.recipient,
+            amount: formatUnits(reviewed.intent.amount, 7),
+          },
+          { recipient: current.recipient, amount: current.amount },
+        ) ??
+          "The reviewed transfer intent changed. Review the updated path before signing.",
+      );
       return;
     }
     const reviewedQuote = reviewed.quote;
@@ -2115,8 +2263,6 @@ export function Bridge() {
     } catch (cause) {
       if (cause instanceof QuoteChangedError) {
         setQuoteDiff(cause.diff);
-        setReviewed(null);
-        setReviewApproval(null);
         setError(null);
       } else {
         const message = errorMessage(cause);
@@ -2541,9 +2687,22 @@ export function Bridge() {
           </details>
         )}
         {checkpointStorageError && (
-          <p role="alert" className={styles.error}>
-            {checkpointStorageError}
-          </p>
+          <>
+            <p role="alert" className={styles.error}>
+              {checkpointStorageError}
+            </p>
+            {checkpointInspection && (
+              <details className={styles.support}>
+                <summary>Inspect saved recovery record</summary>
+                {checkpointInspection.fields.map((field) => (
+                  <p className={styles.address} key={field.name}>
+                    {field.name}: {field.value}
+                  </p>
+                ))}
+                <pre className={styles.address}>{checkpointInspection.rawPreview}</pre>
+              </details>
+            )}
+          </>
         )}
         {!error && !wallet.error && !wallet.networkMismatch && quoteError && quoteDiagnostic ? (
           <div role="alert" className={styles.limitDiagnostic}>
@@ -2690,6 +2849,7 @@ export function Bridge() {
                 account: wallet.address,
                 network: TESTNET.networkPassphrase,
                 operation: quote.conversion ? "conversion" : "bridge",
+                reviewedAt: new Date().toISOString(),
               });
               setReviewed({
                 key: quoteKey,
@@ -2697,6 +2857,7 @@ export function Bridge() {
                 intent,
                 simulation,
                 addTrustline: needsTrustline,
+                representationAcknowledged: false,
               });
               setQuoteDiff(null);
               setReviewing(true);
@@ -2827,10 +2988,12 @@ export function Bridge() {
                   busy ||
                   laneRefreshing ||
                   !lane?.available ||
+                  !reviewed.representationAcknowledged ||
                   reviewedReserveInsufficient ||
                   (!!reviewed.quote.conversion && !reserve) ||
                   (!reviewed.quote.conversion &&
                     (simulating || !!simulationError || !simulation)) ||
+                  !!quoteDiff?.materialWorsening ||
                   !wallet.isReady
                 }
                 onClick={() => {
@@ -2876,6 +3039,46 @@ export function Bridge() {
             From Stellar Testnet to {destinationFor(reviewed.quote.bridge.destination).name} via{" "}
             {provider(reviewed.quote.bridge.route)}.
           </p>
+          <section className={styles.reviewNote} aria-label="Destination token identity">
+            <h3>Destination token you will receive</h3>
+            {reviewed.quote.bridge.destinationToken &&
+            reviewed.quote.bridge.destinationTokenDecimals ===
+              destinationDecimals(reviewed.quote.bridge.route) ? (
+              <>
+                <p>
+                  {reviewed.quote.bridge.route === 0
+                    ? "Circle CCTP native USDC"
+                    : "Axelar ITS USDC representation"}
+                  {" · "}
+                  {reviewed.quote.bridge.destinationTokenDecimals} decimals
+                </p>
+                <p className={styles.address}>
+                  Token contract: <code>{reviewed.quote.bridge.destinationToken}</code>
+                </p>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={reviewed.representationAcknowledged}
+                    onChange={(event) => {
+                      setReviewed((current) => {
+                        if (!current) return current;
+                        return {
+                          ...current,
+                          representationAcknowledged: event.currentTarget.checked,
+                        };
+                      });
+                    }}
+                  />
+                  I understand this transfer delivers the token at this address and precision.
+                  Stellar source confirmation does not mean destination delivery.
+                </label>
+              </>
+            ) : (
+              <p role="alert">
+                The destination token identity has not been verified. Review is blocked.
+              </p>
+            )}
+          </section>
           <p className={styles.address}>Recipient: {validateRecipient(recipient, destination)}</p>
           {reviewed.quote.source.issuer && reviewed.quote.source.id !== USDC.id && (
             <p className={styles.address}>Source issuer: {reviewed.quote.source.issuer}</p>
@@ -2883,6 +3086,7 @@ export function Bridge() {
           {reviewApproval && (
             <ApprovalDetails
               approval={reviewApproval}
+              quote={reviewed.quote.bridge}
               {...(reviewed.quote.source.issuer ? { issuer: reviewed.quote.source.issuer } : {})}
               amounts={buildBridgeApprovalAmounts({
                 bridge: reviewed.quote.bridge,

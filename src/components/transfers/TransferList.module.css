@@ -258,6 +258,17 @@
   gap: 8px;
   margin-top: 8px;
 }
+.dayGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.dayHeading {
+  margin: 0;
+  font-family: var(--face-mono);
+  font-size: var(--type-mono-sm-size);
+  color: var(--text-secondary);
+}
 @media (width <= 40rem) {
   .amountGroup {
     flex-wrap: wrap;

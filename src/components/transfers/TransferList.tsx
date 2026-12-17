@@ -1,5 +1,6 @@
 "use client";
 import { buildTransferDetailHref, transferRowIdentity } from "../../lib/transfer-filters";
+import { groupTransfersByObservedDay } from "../../lib/activity-grouping";
 import type { TransferFilters } from "../../api/backend";
 
 import Link from "next/link";
@@ -25,6 +26,7 @@ import styles from "./TransferList.module.css";
 interface TransferListProps {
   readonly transfers: readonly FormattedTransfer[];
   readonly filters?: TransferFilters;
+  readonly groupByDay?: boolean;
 }
 
 function getStageClass(stage: TransferLifecycleStage): string {
@@ -44,190 +46,222 @@ function getStageClass(stage: TransferLifecycleStage): string {
   }
 }
 
-export function TransferList({ transfers, filters }: TransferListProps): ReactElement | null {
+function TransferCard({
+  transfer: t,
+  filters,
+}: {
+  readonly transfer: FormattedTransfer;
+  readonly filters?: TransferFilters | undefined;
+}): ReactElement {
+  return (
+    <article className={styles.transferCard}>
+      <div className={styles.cardTop}>
+        <div className={styles.routeAndStage}>
+          <span className={styles.routeBadge}>{getRouteName(t.route)}</span>
+          <span className={`${styles.stageBadge} ${getStageClass(t.stage)}`}>
+            {getEvidenceAwareStage(t)}
+          </span>
+        </div>
+        <time className={styles.timestamp} dateTime={t.origin.observedAt}>
+          {new Date(t.origin.observedAt).toLocaleString()}
+        </time>
+      </div>
+
+      <div className={styles.cardBody}>
+        <div className={styles.legBlock}>
+          <span className={styles.legLabel}>origin</span>
+          <span className={styles.chainName}>{t.origin.chain}</span>
+          <span className={styles.addressMono}>
+            <span>from {shortenAddress(t.origin.sender)}</span>
+            <a
+              href={getExplorerUrl(t.origin.chain, "address", t.origin.sender)}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`View sender address ${t.origin.sender} on ${t.origin.chain} explorer`}
+              className={styles.explorerLink}
+              onClick={(e) => {
+                e.stopPropagation();
+              }}
+            >
+              <ExternalLink size={12} aria-hidden="true" />
+            </a>
+            <span>(tx: {shortenTxHash(t.origin.txHash)})</span>
+            <a
+              href={getExplorerUrl(t.origin.chain, "tx", t.origin.txHash)}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`View origin transaction ${t.origin.txHash} on ${t.origin.chain} explorer`}
+              className={styles.explorerLink}
+              onClick={(e) => {
+                e.stopPropagation();
+              }}
+            >
+              <ExternalLink size={12} aria-hidden="true" />
+            </a>
+          </span>
+        </div>
+
+        <div className={styles.legBlock}>
+          <span className={styles.legLabel}>destination</span>
+          <span className={styles.chainName}>{t.destination.chain}</span>
+          <span
+            className={styles.addressMono}
+            title={formatTokenIdentity(
+              t.destination.token,
+              t.destination.symbol,
+              t.destination.decimals,
+              t.destination.representation,
+            )}
+          >
+            token:{" "}
+            {formatTokenIdentity(
+              t.destination.token,
+              t.destination.symbol,
+              t.destination.decimals,
+              t.destination.representation,
+            )}
+          </span>
+          <span className={styles.addressMono}>
+            <span>to {shortenAddress(t.destination.recipient)}</span>
+            <a
+              href={getExplorerUrl(t.destination.chain, "address", t.destination.recipient)}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`View recipient address ${t.destination.recipient} on ${t.destination.chain} explorer`}
+              className={styles.explorerLink}
+              onClick={(e) => {
+                e.stopPropagation();
+              }}
+            >
+              <ExternalLink size={12} aria-hidden="true" />
+            </a>
+            {t.destination.txHash && (
+              <>
+                <span>(tx: {shortenTxHash(t.destination.txHash)})</span>
+                <a
+                  href={getExplorerUrl(t.destination.chain, "tx", t.destination.txHash)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`${destinationTransactionLinkLabel(t)} ${t.destination.txHash} on ${t.destination.chain} explorer`}
+                  className={styles.explorerLink}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                  }}
+                >
+                  <ExternalLink size={12} aria-hidden="true" />
+                </a>
+              </>
+            )}
+          </span>
+        </div>
+      </div>
+
+      <details className={styles.identityDetails}>
+        <summary>Inspect full transfer identifiers</summary>
+        <div className={styles.identityList}>
+          <span>Sender</span>
+          <CopyableAddress value={t.origin.sender} label="sender address" />
+          <span>Origin transaction</span>
+          <CopyableAddress value={t.origin.txHash} label="origin transaction hash" />
+          <span>Recipient</span>
+          <CopyableAddress value={t.destination.recipient} label="recipient address" />
+          {t.destination.txHash && (
+            <>
+              <span>Destination transaction</span>
+              <CopyableAddress value={t.destination.txHash} label="destination transaction hash" />
+            </>
+          )}
+        </div>
+      </details>
+
+      {t.claim && (
+        <p className={styles.claimInfo}>
+          <strong>Claim number: {t.claim.id}</strong>
+          <span>
+            {t.claim.settled
+              ? "The indexer reports this claim as settled."
+              : `The indexer reports a claim on ${t.destination.chain}. Open transfer details to verify its on-chain state.`}
+          </span>
+        </p>
+      )}
+      {t.proofRevision && t.proofRevision.status !== "valid" && (
+        <p className={styles.claimInfo} role="status">
+          Evidence {t.proofRevision.status}: destination proof changed. This is not a duplicate
+          source transfer.
+        </p>
+      )}
+
+      <details className={styles.proofDrawer}>
+        <summary>Inspect proof evidence</summary>
+        <EvidenceTimeline transfer={t} />
+      </details>
+
+      <div className={styles.cardBottom}>
+        <div className={styles.amountGroup}>
+          <span className={styles.netAmount}>
+            <small className={styles.amountLabel}>
+              {hasVerifiedDestinationEvidence(t) && t.destination.amount
+                ? "Actual received"
+                : "Bridged before relay fees"}
+            </small>
+            {hasVerifiedDestinationEvidence(t) && t.destination.amount ? (
+              <>
+                {formatTokenAmount(t.destination.amount, t.destination.decimals)}{" "}
+                {t.destination.symbol ?? "token"}
+              </>
+            ) : (
+              <>
+                {formatTokenAmount(t.origin.netAmount, t.origin.decimals)}{" "}
+                {t.origin.symbol ?? "token"}
+              </>
+            )}
+          </span>
+          <span className={styles.feeAmount}>
+            (fee: {formatTokenAmount(t.origin.fee, t.origin.decimals)} {t.origin.symbol ?? "token"})
+          </span>
+        </div>
+        <Link
+          href={buildTransferDetailHref(encodeURIComponent(t.origin.txHash), filters ?? {})}
+          className={styles.inspectAction}
+        >
+          inspect transfer details
+        </Link>
+      </div>
+    </article>
+  );
+}
+
+export function TransferList({
+  transfers,
+  filters,
+  groupByDay = false,
+}: TransferListProps): ReactElement | null {
   if (transfers.length === 0) return null;
+
+  if (groupByDay) {
+    const groups = groupTransfersByObservedDay(transfers);
+    return (
+      <div className={styles.transferList} role="feed" aria-label="Transfers list">
+        {groups.map((group, groupIndex) => (
+          <section
+            key={`${group.dayKey}:${groupIndex}`}
+            className={styles.dayGroup}
+            aria-label={`Transfers on ${group.label}`}
+          >
+            <h2 className={styles.dayHeading}>{group.label}</h2>
+            {group.transfers.map((t) => (
+              <TransferCard key={transferRowIdentity(t)} transfer={t} filters={filters} />
+            ))}
+          </section>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div className={styles.transferList} role="feed" aria-label="Transfers list">
       {transfers.map((t) => (
-        <article key={transferRowIdentity(t)} className={styles.transferCard}>
-          <div className={styles.cardTop}>
-            <div className={styles.routeAndStage}>
-              <span className={styles.routeBadge}>{getRouteName(t.route)}</span>
-              <span className={`${styles.stageBadge} ${getStageClass(t.stage)}`}>
-                {getEvidenceAwareStage(t)}
-              </span>
-            </div>
-            <time className={styles.timestamp} dateTime={t.origin.observedAt}>
-              {new Date(t.origin.observedAt).toLocaleString()}
-            </time>
-          </div>
-
-          <div className={styles.cardBody}>
-            <div className={styles.legBlock}>
-              <span className={styles.legLabel}>origin</span>
-              <span className={styles.chainName}>{t.origin.chain}</span>
-              <span className={styles.addressMono}>
-                <span>from {shortenAddress(t.origin.sender)}</span>
-                <a
-                  href={getExplorerUrl(t.origin.chain, "address", t.origin.sender)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`View sender address ${t.origin.sender} on ${t.origin.chain} explorer`}
-                  className={styles.explorerLink}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                  }}
-                >
-                  <ExternalLink size={12} aria-hidden="true" />
-                </a>
-                <span>(tx: {shortenTxHash(t.origin.txHash)})</span>
-                <a
-                  href={getExplorerUrl(t.origin.chain, "tx", t.origin.txHash)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`View origin transaction ${t.origin.txHash} on ${t.origin.chain} explorer`}
-                  className={styles.explorerLink}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                  }}
-                >
-                  <ExternalLink size={12} aria-hidden="true" />
-                </a>
-              </span>
-            </div>
-
-            <div className={styles.legBlock}>
-              <span className={styles.legLabel}>destination</span>
-              <span className={styles.chainName}>{t.destination.chain}</span>
-              <span
-                className={styles.addressMono}
-                title={formatTokenIdentity(
-                  t.destination.token,
-                  t.destination.symbol,
-                  t.destination.decimals,
-                  t.destination.representation,
-                )}
-              >
-                token:{" "}
-                {formatTokenIdentity(
-                  t.destination.token,
-                  t.destination.symbol,
-                  t.destination.decimals,
-                  t.destination.representation,
-                )}
-              </span>
-              <span className={styles.addressMono}>
-                <span>to {shortenAddress(t.destination.recipient)}</span>
-                <a
-                  href={getExplorerUrl(t.destination.chain, "address", t.destination.recipient)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`View recipient address ${t.destination.recipient} on ${t.destination.chain} explorer`}
-                  className={styles.explorerLink}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                  }}
-                >
-                  <ExternalLink size={12} aria-hidden="true" />
-                </a>
-                {t.destination.txHash && (
-                  <>
-                    <span>(tx: {shortenTxHash(t.destination.txHash)})</span>
-                    <a
-                      href={getExplorerUrl(t.destination.chain, "tx", t.destination.txHash)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`${destinationTransactionLinkLabel(t)} ${t.destination.txHash} on ${t.destination.chain} explorer`}
-                      className={styles.explorerLink}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                      }}
-                    >
-                      <ExternalLink size={12} aria-hidden="true" />
-                    </a>
-                  </>
-                )}
-              </span>
-            </div>
-          </div>
-
-          <details className={styles.identityDetails}>
-            <summary>Inspect full transfer identifiers</summary>
-            <div className={styles.identityList}>
-              <span>Sender</span>
-              <CopyableAddress value={t.origin.sender} label="sender address" />
-              <span>Origin transaction</span>
-              <CopyableAddress value={t.origin.txHash} label="origin transaction hash" />
-              <span>Recipient</span>
-              <CopyableAddress value={t.destination.recipient} label="recipient address" />
-              {t.destination.txHash && (
-                <>
-                  <span>Destination transaction</span>
-                  <CopyableAddress
-                    value={t.destination.txHash}
-                    label="destination transaction hash"
-                  />
-                </>
-              )}
-            </div>
-          </details>
-
-          {t.claim && (
-            <p className={styles.claimInfo}>
-              <strong>Claim number: {t.claim.id}</strong>
-              <span>
-                {t.claim.settled
-                  ? "The indexer reports this claim as settled."
-                  : `The indexer reports a claim on ${t.destination.chain}. Open transfer details to verify its on-chain state.`}
-              </span>
-            </p>
-          )}
-          {t.proofRevision && t.proofRevision.status !== "valid" && (
-            <p className={styles.claimInfo} role="status">
-              Evidence {t.proofRevision.status}: destination proof changed. This is not a duplicate
-              source transfer.
-            </p>
-          )}
-
-          <details className={styles.proofDrawer}>
-            <summary>Inspect proof evidence</summary>
-            <EvidenceTimeline transfer={t} />
-          </details>
-
-          <div className={styles.cardBottom}>
-            <div className={styles.amountGroup}>
-              <span className={styles.netAmount}>
-                <small className={styles.amountLabel}>
-                  {hasVerifiedDestinationEvidence(t) && t.destination.amount
-                    ? "Actual received"
-                    : "Bridged before relay fees"}
-                </small>
-                {hasVerifiedDestinationEvidence(t) && t.destination.amount ? (
-                  <>
-                    {formatTokenAmount(t.destination.amount, t.destination.decimals)}{" "}
-                    {t.destination.symbol ?? "token"}
-                  </>
-                ) : (
-                  <>
-                    {formatTokenAmount(t.origin.netAmount, t.origin.decimals)}{" "}
-                    {t.origin.symbol ?? "token"}
-                  </>
-                )}
-              </span>
-              <span className={styles.feeAmount}>
-                (fee: {formatTokenAmount(t.origin.fee, t.origin.decimals)}{" "}
-                {t.origin.symbol ?? "token"})
-              </span>
-            </div>
-            <Link
-              href={buildTransferDetailHref(encodeURIComponent(t.origin.txHash), filters ?? {})}
-              className={styles.inspectAction}
-            >
-              inspect transfer details
-            </Link>
-          </div>
-        </article>
+        <TransferCard key={transferRowIdentity(t)} transfer={t} filters={filters} />
       ))}
     </div>
   );

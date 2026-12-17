@@ -268,6 +268,37 @@ export interface TransferRequestOptions {
   readonly signal?: AbortSignal;
 }
 
+export interface RailTransitionEvent {
+  readonly transferId: string;
+  readonly historyId: string;
+  readonly oldStatus: string | null;
+  readonly newStatus: string | null;
+  readonly reason: string | null;
+  readonly railStatus: string | null;
+  readonly evidenceReference: string | null;
+  readonly observedAt: string;
+}
+
+export type TransferActivityTransport =
+  "connecting" | "live" | "reconnecting" | "resyncing" | "polling" | "complete" | "not-found";
+
+export interface TransferActivityCallbacks {
+  readonly onUpdate: (transfer: FormattedTransfer) => void;
+  readonly onTransition: (transition: RailTransitionEvent) => void;
+  readonly onTransport: (transport: TransferActivityTransport) => void;
+  readonly onError?: (error: Error) => void;
+}
+
+export interface TransferActivityOptions {
+  /** Browser-native EventSource reconnects with Last-Event-ID and supports cross-origin GET. */
+  readonly eventSourceFactory?: (url: string) => EventSource;
+  readonly maxReconnects?: number;
+  readonly closedState?: number;
+  readonly reconnectDelayMs?: (attempt: number) => number;
+  readonly schedule?: (callback: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
+  readonly cancelSchedule?: (timer: ReturnType<typeof setTimeout>) => void;
+}
+
 interface CachedResponse {
   readonly etag: string;
   readonly value: unknown;
@@ -410,6 +441,280 @@ export async function fetchTransferByTx(
       throw new Error("Multiple indexed records match this transaction. Check transfer history.");
     throw cause;
   }
+}
+
+const TRANSFER_ID_PATTERN = /^[1-9][0-9]{0,18}$/;
+const MAX_TRANSFER_ID = 9223372036854775807n;
+
+function normalizeTransferRecord(value: unknown, expectedId: string): FormattedTransfer {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new Error("The transfer indexer returned an invalid record.");
+  const record = value as Record<string, unknown>;
+  if (record.id !== expectedId)
+    throw new Error("The transfer indexer returned a different transfer record.");
+  const transfer = normalizeTransfersResponse({ transfers: [record] }).transfers[0];
+  if (
+    !transfer ||
+    !TRANSFER_ID_PATTERN.test(transfer.id) ||
+    !Number.isInteger(transfer.route) ||
+    ![0, 1, 2, 3].includes(transfer.route) ||
+    !/^(initiated|attesting|attested|delivering|delivered|parked|settled|failed)$/.test(
+      transfer.stage,
+    ) ||
+    ![transfer.origin.grossAmount, transfer.origin.fee, transfer.origin.netAmount].every((amount) =>
+      /^(0|[1-9][0-9]*)$/.test(amount),
+    ) ||
+    typeof transfer.destination.delivered !== "boolean"
+  )
+    throw new Error("The transfer indexer returned an incomplete record.");
+  if (
+    transfer.destination.amount !== undefined &&
+    transfer.destination.amount !== null &&
+    !/^(0|[1-9][0-9]*)$/.test(transfer.destination.amount)
+  )
+    throw new Error("The transfer indexer returned an invalid destination amount.");
+  return transfer;
+}
+
+/** Reads a single transfer by its exact decimal-string backend identifier. */
+export async function fetchTransferById(
+  id: string,
+  signal?: AbortSignal | TransferRequestOptions,
+): Promise<FormattedTransfer | null> {
+  if (!TRANSFER_ID_PATTERN.test(id) || BigInt(id) > MAX_TRANSFER_ID)
+    throw new Error("The transfer indexer returned an invalid transfer identifier.");
+  const value = await request<unknown>(`/v1/transfers/${encodeURIComponent(id)}`, true, signal);
+  return value === null ? null : normalizeTransferRecord(value, id);
+}
+
+function isFinalizedTransfer(transfer: FormattedTransfer): boolean {
+  return (
+    transfer.destination.delivered || transfer.stage === "delivered" || transfer.stage === "settled"
+  );
+}
+
+function parseRailTransition(value: unknown, transferId: string): RailTransitionEvent | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const input = value as Record<string, unknown>;
+  if (
+    input.transferId !== transferId ||
+    typeof input.historyId !== "string" ||
+    !/^[1-9][0-9]*$/.test(input.historyId) ||
+    typeof input.observedAt !== "string" ||
+    !Number.isFinite(Date.parse(input.observedAt))
+  )
+    return null;
+  const nullableText = (key: string): string | null => {
+    const text = input[key];
+    return typeof text === "string" ? text.slice(0, 512) : null;
+  };
+  return {
+    transferId,
+    historyId: input.historyId,
+    oldStatus: nullableText("oldStatus"),
+    newStatus: nullableText("newStatus"),
+    reason: nullableText("reason"),
+    railStatus: nullableText("railStatus"),
+    evidenceReference: nullableText("evidenceReference"),
+    observedAt: input.observedAt,
+  };
+}
+
+/**
+ * Subscribe to the backend's per-transfer replayable stream. Native EventSource is used so the
+ * browser can resume cross-origin streams with Last-Event-ID. After bounded failures, ownership
+ * returns to the caller's REST polling loop. No wallet credentials or cookies are sent.
+ */
+export function subscribeTransferActivity(
+  transferId: string,
+  callbacks: TransferActivityCallbacks,
+  options: TransferActivityOptions = {},
+): () => void {
+  if (!TRANSFER_ID_PATTERN.test(transferId) || BigInt(transferId) > MAX_TRANSFER_ID) {
+    callbacks.onTransport("polling");
+    callbacks.onError?.(new Error("Live activity is unavailable for this transfer identifier."));
+    return () => undefined;
+  }
+
+  const base = getApiBaseUrl();
+  const EventSourceConstructor = globalThis.EventSource;
+  if (!base || (!options.eventSourceFactory && typeof EventSourceConstructor !== "function")) {
+    callbacks.onTransport("polling");
+    return () => undefined;
+  }
+
+  const streamUrl = new URL(`${base}/v1/transfers/${encodeURIComponent(transferId)}/stream`);
+  streamUrl.searchParams.set("schemaVersion", "1.1");
+  let source: EventSource | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let resyncController: AbortController | null = null;
+  let stopped = false;
+  const isStopped = () => stopped;
+  let retries = 0;
+  const seenHistory = new Set<string>();
+  const maxReconnects = Math.max(0, Math.min(options.maxReconnects ?? 3, 5));
+  const schedule = options.schedule ?? ((callback, delay) => setTimeout(callback, delay));
+  const cancel = options.cancelSchedule ?? clearTimeout;
+  const delay =
+    options.reconnectDelayMs ?? ((attempt) => Math.min(30_000, 1_000 * 2 ** (attempt - 1)));
+  const closeSource = () => {
+    source?.close();
+    source = null;
+  };
+  const stop = () => {
+    if (isStopped()) return;
+    stopped = true;
+    if (timer !== null) cancel(timer);
+    timer = null;
+    resyncController?.abort();
+    resyncController = null;
+    closeSource();
+  };
+  const fallback = () => {
+    closeSource();
+    if (!stopped) callbacks.onTransport("polling");
+  };
+  const emitUpdate = (value: unknown): FormattedTransfer | null => {
+    try {
+      const transfer = normalizeTransferRecord(value, transferId);
+      callbacks.onUpdate(transfer);
+      return transfer;
+    } catch (error) {
+      callbacks.onError?.(error instanceof Error ? error : new Error("Invalid transfer update."));
+      return null;
+    }
+  };
+  const scheduleFresh = () => {
+    if (isStopped()) return;
+    if (retries >= maxReconnects) {
+      fallback();
+      return;
+    }
+    retries += 1;
+    callbacks.onTransport("resyncing");
+    timer = schedule(
+      () => {
+        timer = null;
+        connectFresh();
+      },
+      Math.max(0, Math.min(delay(retries), 30_000)),
+    );
+  };
+  const resync = async () => {
+    if (stopped) return;
+    closeSource();
+    callbacks.onTransport("resyncing");
+    try {
+      resyncController = new AbortController();
+      const snapshot = await fetchTransferById(transferId, resyncController.signal);
+      resyncController = null;
+      if (isStopped()) return;
+      if (snapshot === null) {
+        callbacks.onTransport("not-found");
+        stop();
+        return;
+      }
+      callbacks.onUpdate(snapshot);
+      if (isFinalizedTransfer(snapshot)) {
+        callbacks.onTransport("complete");
+        stop();
+        return;
+      }
+      scheduleFresh();
+    } catch (error) {
+      resyncController = null;
+      if (isStopped()) return;
+      callbacks.onError?.(error instanceof Error ? error : new Error("Activity resync failed."));
+      fallback();
+    }
+  };
+  const parseEvent = (event: Event): unknown => {
+    try {
+      return JSON.parse((event as MessageEvent<string>).data) as unknown;
+    } catch {
+      callbacks.onError?.(new Error("The activity stream sent invalid event data."));
+      fallback();
+      return null;
+    }
+  };
+  const connectFresh = () => {
+    if (stopped) return;
+    closeSource();
+    callbacks.onTransport("connecting");
+    try {
+      const next = options.eventSourceFactory
+        ? options.eventSourceFactory(streamUrl.toString())
+        : new EventSourceConstructor(streamUrl.toString());
+      source = next;
+      next.addEventListener("open", () => {
+        if (stopped || source !== next) return;
+        retries = 0;
+        callbacks.onTransport("live");
+      });
+      next.addEventListener("rail_transition", (event) => {
+        if (stopped || source !== next) return;
+        const transition = parseRailTransition(parseEvent(event), transferId);
+        if (!transition) return;
+        if (seenHistory.has(transition.historyId)) return;
+        seenHistory.add(transition.historyId);
+        if (seenHistory.size > 100) {
+          const oldest = seenHistory.values().next().value;
+          if (oldest) seenHistory.delete(oldest);
+        }
+        retries = 0;
+        callbacks.onTransport("live");
+        callbacks.onTransition(transition);
+      });
+      next.addEventListener("transfer_update", (event) => {
+        if (stopped || source !== next) return;
+        const transfer = emitUpdate(parseEvent(event));
+        if (!transfer) {
+          fallback();
+          return;
+        }
+        retries = 0;
+        callbacks.onTransport("live");
+      });
+      next.addEventListener("complete", (event) => {
+        if (stopped || source !== next) return;
+        const transfer = emitUpdate(parseEvent(event));
+        if (!transfer) {
+          fallback();
+          return;
+        }
+        callbacks.onTransport("complete");
+        stop();
+      });
+      next.addEventListener("resync", (event) => {
+        if (stopped || source !== next) return;
+        const payload = parseEvent(event) as { resync?: unknown } | null;
+        if (payload?.resync === true) void resync();
+        else fallback();
+      });
+      next.addEventListener("error", () => {
+        if (stopped || source !== next) return;
+        const closedState =
+          options.closedState ??
+          (typeof EventSourceConstructor === "function" ? EventSourceConstructor.CLOSED : 2);
+        const closed = next.readyState === closedState;
+        if (closed) {
+          void resync();
+          return;
+        }
+        callbacks.onTransport("reconnecting");
+        retries += 1;
+        if (retries >= maxReconnects) fallback();
+      });
+    } catch (error) {
+      callbacks.onError?.(
+        error instanceof Error ? error : new Error("Activity stream unavailable."),
+      );
+      fallback();
+    }
+  };
+
+  connectFresh();
+  return stop;
 }
 
 export async function fetchTransferEvidence(

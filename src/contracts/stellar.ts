@@ -36,7 +36,7 @@ import {
   stellarTransactionReadUrls,
   type SupportedLane,
 } from "../config/testnet";
-import { checkpointRecoveryDeploymentMatches, type TransferCheckpoint } from "./checkpoint";
+import { checkpointRecoveryIssue, type TransferCheckpoint } from "./checkpoint";
 import {
   claimSettlementIdentities,
   parseClaimSettlementCheckpoint,
@@ -215,6 +215,9 @@ export interface LiveQuote {
   ledger: number;
   adapter: string;
   destination: DestinationKey;
+  /** Destination token independently resolved on the configured EVM testnet lane. */
+  destinationToken?: string;
+  destinationTokenDecimals?: number;
   requestedAmount: bigint;
   relayGas: bigint;
   estimatedRelayGas?: bigint;
@@ -289,6 +292,7 @@ export interface LaneState {
   ledger: number;
   adapter: string | null;
   destinationToken?: string;
+  destinationTokenDecimals?: number;
 }
 function optionalProvenance(value: unknown): string | null {
   if (typeof value !== "string" || value.trim() === "") return null;
@@ -923,7 +927,14 @@ export async function readLane(
       functionName: "decimals",
     });
     if (decimals !== 6) throw new Error("Native USDC precision does not match this lane.");
-    return { ...base, adapter, available: true, reason: null, destinationToken: destination.usdc };
+    return {
+      ...base,
+      adapter,
+      available: true,
+      reason: null,
+      destinationToken: destination.usdc,
+      destinationTokenDecimals: decimals,
+    };
   }
   if (adapterConfig.router !== TESTNET.router || adapterConfig.route !== ITS_ROUTE) {
     throw new Error("The configured adapter does not match this router and route.");
@@ -1016,6 +1027,7 @@ export async function readLane(
     available: true,
     reason: null,
     ...(destinationToken ? { destinationToken } : {}),
+    destinationTokenDecimals: destination.decimals,
   };
 }
 
@@ -1027,6 +1039,8 @@ export async function quoteTransfer(
   if (amount <= 0n || amount > I128_MAX) throw new Error("Enter a valid transfer amount.");
   const lane = await readLane(destinationKey, route);
   if (!lane.available || !lane.adapter) throw new Error(lane.reason ?? "This lane is unavailable.");
+  if (!lane.destinationToken || lane.destinationTokenDecimals !== destinationDecimals(route))
+    throw new Error("The destination token identity or precision could not be verified.");
   const response = await view(TESTNET.router, "quote_routes", [
     new Address(TESTNET.token).toScVal(),
     nativeToScVal(amount, { type: "i128" }),
@@ -1109,6 +1123,8 @@ export async function quoteTransfer(
     route,
     adapter: lane.adapter,
     destination: destinationKey,
+    destinationToken: lane.destinationToken,
+    destinationTokenDecimals: lane.destinationTokenDecimals,
     requestedAmount: amount,
     grossAmount: integer(quote.gross_amount),
     fee: integer(quote.fee),
@@ -1500,8 +1516,11 @@ export async function resolveCheckpointTransaction(
   signal?: AbortSignal,
 ): Promise<CheckpointRecoveryResult> {
   if (signal?.aborted) throw new DOMException("Recovery lookup cancelled.", "AbortError");
-  if (!/^[0-9a-f]{64}$/.test(checkpoint.txHash) || !checkpointRecoveryDeploymentMatches(checkpoint))
-    return unknownRecovery("The saved checkpoint does not match the configured Stellar Testnet.");
+  const integrityIssue = checkpointRecoveryIssue(checkpoint);
+  if (!/^[0-9a-f]{64}$/.test(checkpoint.txHash) || integrityIssue)
+    return unknownRecovery(
+      integrityIssue ?? "The saved checkpoint does not match the configured Stellar Testnet.",
+    );
   const lookupSignal = signal
     ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
     : AbortSignal.timeout(15000);
@@ -2242,6 +2261,8 @@ export function assertReviewedFeeCurrent(reviewed: LiveQuote, refreshed: LiveQuo
     refreshed.route !== reviewed.route ||
     refreshed.destination !== reviewed.destination ||
     refreshed.adapter !== reviewed.adapter ||
+    refreshed.destinationToken !== reviewed.destinationToken ||
+    refreshed.destinationTokenDecimals !== reviewed.destinationTokenDecimals ||
     refreshed.requestedAmount !== reviewed.requestedAmount ||
     refreshed.grossAmount !== reviewed.grossAmount ||
     refreshed.fee !== reviewed.fee ||
