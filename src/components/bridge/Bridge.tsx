@@ -698,6 +698,7 @@ function PendingTransferDialog({
   >(null);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<LiveQuote | null>(null);
+  const [reviewedAt, setReviewedAt] = useState<string | null>(null);
   const currentAccount = useRef(wallet.address);
   useLayoutEffect(() => {
     currentAccount.current = wallet.address;
@@ -744,6 +745,29 @@ function PendingTransferDialog({
   const recoveryOwner = JSON.stringify([checkpoint, wallet.address]);
   const ownerRef = useRef(recoveryOwner);
   const requestRef = useRef<AbortController | null>(null);
+  const navigationEpoch = useRef(0);
+  const confirmationEpoch = useRef<number | null>(null);
+  useEffect(() => {
+    const interrupt = () => {
+      navigationEpoch.current += 1;
+      confirmationEpoch.current = null;
+      requestRef.current?.abort();
+      requestRef.current = null;
+      setConfirmingCancel(false);
+      setChecking(false);
+      setReview(null);
+      setReviewedIntent(null);
+      setCardSimulation(null);
+      setCardSimError(null);
+      setCardDiff(null);
+    };
+    window.addEventListener("popstate", interrupt);
+    window.addEventListener("hashchange", interrupt);
+    return () => {
+      window.removeEventListener("popstate", interrupt);
+      window.removeEventListener("hashchange", interrupt);
+    };
+  }, []);
   useLayoutEffect(() => {
     ownerRef.current = recoveryOwner;
     requestRef.current?.abort();
@@ -809,10 +833,12 @@ function PendingTransferDialog({
     const controller = new AbortController();
     requestRef.current = controller;
     const owner = recoveryOwner;
+    const epoch = navigationEpoch.current;
     const active = () => {
       const saved = getTransferCheckpoint();
       return (
         !controller.signal.aborted &&
+        epoch === navigationEpoch.current &&
         ownerRef.current === owner &&
         saved !== null &&
         checkpointIdentity(saved) === checkpointIdentity(checkpoint) &&
@@ -830,6 +856,7 @@ function PendingTransferDialog({
       const result = await resolveCheckpointTransaction(checkpoint, controller.signal);
       if (!active()) return;
       setReview(null);
+      setReviewedAt(null);
       setReviewedIntent(null);
       setCardSimulation(null);
       setCardDiff(null);
@@ -866,6 +893,7 @@ function PendingTransferDialog({
         );
         if (!active()) return;
         setReview(nextQuote);
+        setReviewedAt(new Date().toISOString());
         setReviewedIntent(
           makeReviewedIntent(
             checkpoint.account,
@@ -936,10 +964,12 @@ function PendingTransferDialog({
     const controller = new AbortController();
     requestRef.current = controller;
     const owner = recoveryOwner;
+    const epoch = navigationEpoch.current;
     const active = () => {
       const saved = getTransferCheckpoint();
       return (
         !controller.signal.aborted &&
+        epoch === navigationEpoch.current &&
         ownerRef.current === owner &&
         saved !== null &&
         checkpointIdentity(saved) === checkpointIdentity(checkpoint) &&
@@ -1021,6 +1051,7 @@ function PendingTransferDialog({
               },
         );
         setReview(null);
+        setReviewedAt(null);
         setReviewedIntent(null);
         setCardSimulation(null);
         setCardDiff(null);
@@ -1041,6 +1072,11 @@ function PendingTransferDialog({
   };
   const resetRecovered = async (dismiss = false) => {
     if (checking || busy || requestRef.current) return;
+    if (dismiss && confirmationEpoch.current !== navigationEpoch.current) {
+      confirmationEpoch.current = null;
+      setConfirmingCancel(false);
+      return;
+    }
     setChecking(true);
     setError(null);
     try {
@@ -1128,6 +1164,7 @@ function PendingTransferDialog({
               onClick={() => {
                 if (!confirmingCancel) {
                   setError(null);
+                  confirmationEpoch.current = navigationEpoch.current;
                   setConfirmingCancel(true);
                 } else if (canCancelBridge) void resetRecovered();
                 else void resetRecovered(true);
@@ -1158,8 +1195,10 @@ function PendingTransferDialog({
               onClick={() => {
                 if (busy) onStopWaiting?.();
                 else if (terminal) void resetRecovered();
-                else if (confirmingCancel) setConfirmingCancel(false);
-                else if (reconnect) void wallet.connect();
+                else if (confirmingCancel) {
+                  confirmationEpoch.current = null;
+                  setConfirmingCancel(false);
+                } else if (reconnect) void wallet.connect();
                 else void check();
               }}
             >
@@ -1271,6 +1310,7 @@ function PendingTransferDialog({
           onClose={() => {
             if (!checking) {
               setReview(null);
+              setReviewedAt(null);
               setReviewedIntent(null);
               setCardSimulation(null);
               setCardSimError(null);
@@ -1284,6 +1324,7 @@ function PendingTransferDialog({
                 disabled={checking}
                 onClick={() => {
                   setReview(null);
+                  setReviewedAt(null);
                   setCardSimulation(null);
                   setCardSimError(null);
                 }}
@@ -1323,12 +1364,14 @@ function PendingTransferDialog({
               account: checkpoint.account,
               network: TESTNET.networkPassphrase,
               operation: "bridge",
+              ...(reviewedAt ? { reviewedAt } : {}),
             }}
             amounts={buildBridgeApprovalAmounts({
               bridge: review,
               simulation: cardSimulation,
               message,
             })}
+            quote={review}
           />
           <QuoteDetails quote={review} simulation={cardSimulation} />
           {cardDiff && (
@@ -2687,6 +2730,7 @@ export function Bridge() {
                 account: wallet.address,
                 network: TESTNET.networkPassphrase,
                 operation: quote.conversion ? "conversion" : "bridge",
+                reviewedAt: new Date().toISOString(),
               });
               setReviewed({
                 key: quoteKey,
@@ -2879,6 +2923,7 @@ export function Bridge() {
           {reviewApproval && (
             <ApprovalDetails
               approval={reviewApproval}
+              quote={reviewed.quote.bridge}
               {...(reviewed.quote.source.issuer ? { issuer: reviewed.quote.source.issuer } : {})}
               amounts={buildBridgeApprovalAmounts({
                 bridge: reviewed.quote.bridge,
