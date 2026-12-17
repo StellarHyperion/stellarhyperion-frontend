@@ -16,6 +16,9 @@
   border-radius: var(--radius-control);
 }
 .row button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   min-width: 0;
   min-height: 44px;
   grid-column: 1;
@@ -26,6 +29,9 @@
   color: var(--text-primary);
   cursor: pointer;
   padding: var(--space-2);
+}
+.providerLogo {
+  flex: 0 0 auto;
 }
 .row button:disabled {
   opacity: 0.5;

@@ -44,6 +44,7 @@ import {
 import { assertSigningAuthorized } from "./signature";
 import styles from "./WalletPicker.module.css";
 import { WalletConnectionRecovery } from "./WalletConnectionRecovery";
+import { WalletProviderLogo } from "./WalletProviderLogo";
 import type { WalletConnectionGuidance } from "./sdk";
 
 import {
@@ -730,7 +731,10 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
                     void chooseWallet(wallet.id);
                   }}
                 >
-                  {authorizing === wallet.id ? `Connecting to ${wallet.name}...` : wallet.name}
+                  <WalletProviderLogo walletId={wallet.id} decorative className={styles.providerLogo} />
+                  <span>
+                    {authorizing === wallet.id ? `Connecting to ${wallet.name}...` : wallet.name}
+                  </span>
                 </button>
                 <span role="status">
                   {walletAvailabilityLabel(availability[wallet.id] ?? "unknown")}
