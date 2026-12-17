@@ -9,8 +9,9 @@ asset identifier. Read the row label and inspect the details before choosing an 
 - **Issuer** is the Stellar account that issued a credit asset. Two assets can both be named
   `TST` (or even `USDC`) and still be different assets because their issuer accounts differ.
 - The short issuer fragment in a row is a quick visual hint, not a complete identity check.
-  Expand **Inspect issuer and trustline** and verify the full issuer address when the distinction
-  matters. Use the copy button to copy the exact address.
+  Open **Inspect issuer and trustline** and verify the full issuer address when the distinction
+  matters. Use the copy button to copy the exact address. Close the identity view with Escape or
+  by clicking outside it to return to the same search and list position.
 - Native **XLM** has no issuer. The picker labels it as Stellar Lumens.
 
 Issuer source and trustline labels describe what the app knows about that asset. They are
@@ -27,8 +28,8 @@ redeemable.
 - **Minimum reserve** is the XLM that must remain reserved for the account's entries and
   sponsorship obligations. It is not an additional token holding.
 
-The asset row displays the spendable estimate when the picker has one. Expand the details to see
-the total balance, held amount, reserve and estimate separately.
+The asset row displays the spendable estimate when the picker has one. Open the identity view to
+see the total balance, held amount, reserve and estimate separately.
 
 ## 3. When an estimate is unavailable
 
