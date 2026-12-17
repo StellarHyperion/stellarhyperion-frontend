@@ -550,6 +550,7 @@ function PendingTransferDialog({
   >(null);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<LiveQuote | null>(null);
+  const [reviewedAt, setReviewedAt] = useState<string | null>(null);
   const currentAccount = useRef(wallet.address);
   useLayoutEffect(() => {
     currentAccount.current = wallet.address;
@@ -682,6 +683,7 @@ function PendingTransferDialog({
       const result = await resolveCheckpointTransaction(checkpoint, controller.signal);
       if (!active()) return;
       setReview(null);
+      setReviewedAt(null);
       setReviewedIntent(null);
       setCardSimulation(null);
       setCardDiff(null);
@@ -718,6 +720,7 @@ function PendingTransferDialog({
         );
         if (!active()) return;
         setReview(nextQuote);
+        setReviewedAt(new Date().toISOString());
         setReviewedIntent(
           makeReviewedIntent(
             checkpoint.account,
@@ -873,6 +876,7 @@ function PendingTransferDialog({
               },
         );
         setReview(null);
+        setReviewedAt(null);
         setReviewedIntent(null);
         setCardSimulation(null);
         setCardDiff(null);
@@ -1119,6 +1123,7 @@ function PendingTransferDialog({
           onClose={() => {
             if (!checking) {
               setReview(null);
+              setReviewedAt(null);
               setReviewedIntent(null);
               setCardSimulation(null);
               setCardSimError(null);
@@ -1132,6 +1137,7 @@ function PendingTransferDialog({
                 disabled={checking}
                 onClick={() => {
                   setReview(null);
+                  setReviewedAt(null);
                   setCardSimulation(null);
                   setCardSimError(null);
                 }}
@@ -1171,7 +1177,9 @@ function PendingTransferDialog({
               account: checkpoint.account,
               network: TESTNET.networkPassphrase,
               operation: "bridge",
+              ...(reviewedAt ? { reviewedAt } : {}),
             }}
+            quote={review}
           />
           <QuoteDetails quote={review} simulation={cardSimulation} />
           {cardDiff && (
@@ -2456,6 +2464,7 @@ export function Bridge() {
                 account: wallet.address,
                 network: TESTNET.networkPassphrase,
                 operation: quote.conversion ? "conversion" : "bridge",
+                reviewedAt: new Date().toISOString(),
               });
               setReviewed({
                 key: quoteKey,
@@ -2644,6 +2653,7 @@ export function Bridge() {
           {reviewApproval && (
             <ApprovalDetails
               approval={reviewApproval}
+              quote={reviewed.quote.bridge}
               {...(reviewed.quote.source.issuer ? { issuer: reviewed.quote.source.issuer } : {})}
             />
           )}
