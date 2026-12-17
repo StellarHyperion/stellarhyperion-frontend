@@ -33,6 +33,7 @@ import {
   parseSendAmount,
   type LiveQuote,
   submitBridgeOut,
+  resolveCheckpointTransaction,
   submitSettleClaim,
   submitOperation,
   simulateOperation,
@@ -44,12 +45,15 @@ import { USDC, XLM } from "../src/contracts/assets";
 import {
   checkpointMatches,
   checkpointNetworkMatches,
+  checkpointRecoveryIssue,
   compareCheckpoints,
   exportCheckpoint,
   importCheckpoint,
   parseCheckpoint,
   saveCheckpoint,
   inspectCheckpointStorage,
+  inspectCheckpointRecord,
+  type TransferCheckpoint,
 } from "../src/contracts/checkpoint";
 import {
   archivedRouterFor,
@@ -1607,6 +1611,82 @@ describe("Checkpoint staleness guards", () => {
     expect(other).not.toBeNull();
     if (!other) throw new Error("Expected a valid checkpoint fixture.");
     expect(checkpointNetworkMatches(other)).toBe(false);
+    expect(checkpointRecoveryIssue(other)).toMatch(/router and network deployment/);
+  });
+
+  it("validates deployment, stage, amount and destination before applying recovery state", () => {
+    expect(checkpointRecoveryIssue(checkpoint)).toBeNull();
+    expect(
+      checkpointRecoveryIssue({
+        ...checkpoint,
+        router: TESTNET.token,
+        token: TESTNET.router,
+      }),
+    ).toMatch(/router and network deployment/);
+    expect(
+      checkpointRecoveryIssue({ ...checkpoint, stage: "claim" as TransferCheckpoint["stage"] }),
+    ).toMatch(/stage is invalid/);
+    expect(checkpointRecoveryIssue({ ...checkpoint, destination: "ethereum" as never })).toMatch(
+      /destination is not supported/,
+    );
+    expect(
+      checkpointRecoveryIssue({
+        ...checkpoint,
+        bridgeAmount: "170141183460469231731687303715884105728",
+      }),
+    ).toMatch(/transaction range/);
+    expect(checkpointRecoveryIssue({ ...checkpoint, route: 2 as 0 | 1 })).toMatch(
+      /route is invalid/,
+    );
+  });
+
+  it("keeps invalid checkpoint outcomes unknown without requesting history", async () => {
+    const read = vi.spyOn(globalThis, "fetch");
+    const result = await resolveCheckpointTransaction({
+      ...checkpoint,
+      account: key.publicKey(),
+      bridgeAmount: "170141183460469231731687303715884105728",
+    });
+    expect(result.status).toBe("unknown");
+    expect(result.message).toMatch(/transaction range/);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("preserves valid large amounts exactly and exposes invalid stored records for inspection", () => {
+    const largeAmount = ((1n << 127n) - 1n).toString();
+    const raw = JSON.stringify({
+      ...checkpoint,
+      account: key.publicKey(),
+      bridgeAmount: largeAmount,
+    });
+    const parsed = parseCheckpoint(raw);
+    expect(parsed?.bridgeAmount).toBe(largeAmount);
+    expect(parsed && checkpointRecoveryIssue(parsed)).toBeNull();
+
+    const inspectable = parseCheckpoint(
+      JSON.stringify({
+        ...checkpoint,
+        account: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+        recipient: `0x${"b".repeat(40)}`,
+        txHash: "a".repeat(64),
+        bridgeAmount: "170141183460469231731687303715884105728",
+      }),
+    );
+    expect(inspectable).not.toBeNull();
+    expect(inspectable && checkpointRecoveryIssue(inspectable)).toMatch(/transaction range/);
+
+    const invalidRaw = JSON.stringify({
+      ...checkpoint,
+      account: key.publicKey(),
+      bridgeAmount: "170141183460469231731687303715884105728",
+    });
+    const inspection = inspectCheckpointRecord(invalidRaw);
+    expect(inspection?.fields).toContainEqual({
+      name: "bridgeAmount",
+      value: "170141183460469231731687303715884105728",
+    });
+    expect(inspection?.fields).toContainEqual({ name: "txHash", value: checkpoint.txHash });
+    expect(inspection?.rawPreview).toBe(invalidRaw.slice(0, 512));
   });
 });
 

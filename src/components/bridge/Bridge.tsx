@@ -97,6 +97,8 @@ import {
   useTransferCheckpoint,
   getTransferCheckpoint,
   checkpointIdentity,
+  checkpointRecoveryIssue,
+  useCheckpointRecordInspection,
   type TransferCheckpoint,
 } from "../../contracts/checkpoint";
 import { AsyncGeneration } from "../../lib/async-generation";
@@ -765,6 +767,7 @@ function PendingTransferDialog({
   const activeDeployment = checkpoint.router === TESTNET.router && !archivedDeployment;
   const sameAccount = wallet.address === checkpoint.account;
   const sameNetwork = checkpointNetworkMatches(checkpoint);
+  const integrityIssue = checkpointRecoveryIssue(checkpoint);
   const actionRef = useRef<HTMLButtonElement>(null);
   const recoveryMessageRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -825,13 +828,14 @@ function PendingTransferDialog({
     };
   }, [recoveryOwner]);
   const visibleCurrent = checked?.owner === recoveryOwner ? checked : null;
-  const sourceStatus =
-    sourceResult?.txHash === checkpoint.txHash && sourceResult.status !== "pending"
+  const sourceStatus = integrityIssue
+    ? undefined
+    : sourceResult?.txHash === checkpoint.txHash && sourceResult.status !== "pending"
       ? sourceResult.status
       : visibleCurrent?.status;
   const waitingForDelivery = checkpoint.stage === "bridge" && sourceStatus === "confirmed";
   const delivered = delivery === "delivered";
-  const terminal = delivered || sourceStatus === "failed";
+  const terminal = !integrityIssue && (delivered || sourceStatus === "failed");
   const readDelivery = async (signal: AbortSignal) => {
     try {
       const record = await fetchTransferByTx(checkpoint.txHash, signal);
@@ -872,6 +876,10 @@ function PendingTransferDialog({
   );
   const check = async () => {
     if (checking || busy || requestRef.current) return;
+    if (integrityIssue) {
+      setError(integrityIssue);
+      return;
+    }
     if (!sameNetwork) {
       setError(
         "This checkpoint belongs to a different Stellar network. Reconnect to Testnet before checking it.",
@@ -985,6 +993,10 @@ function PendingTransferDialog({
     }
   };
   const continueBridge = async () => {
+    if (integrityIssue) {
+      setError(integrityIssue);
+      return;
+    }
     if (!runtimeSigningAvailable(runtime.capabilities, checkpoint.route)) {
       setError(message("runtimeUnknown"));
       return;
@@ -1154,50 +1166,54 @@ function PendingTransferDialog({
           : delivery === "unverified"
             ? "Confirmed on Stellar. Hyperion couldn’t verify a matching destination payment."
             : `Confirmed on Stellar. Delivery on ${destinationName} hasn’t been verified yet.`;
-  const title = delivered
-    ? "Transfer delivered"
-    : sourceStatus === "failed"
-      ? conversion
-        ? "Conversion failed"
-        : "Transfer failed"
-      : confirmingCancel
-        ? canCancelBridge
-          ? "Cancel this bridge?"
-          : "Dismiss this saved record?"
-        : waitingForDelivery
-          ? delivery === "unavailable"
-            ? "Delivery status unavailable"
-            : delivery === "unverified"
-              ? "Delivery not verified"
-              : "Waiting for delivery"
-          : conversion && sourceStatus === "confirmed"
-            ? "Conversion complete"
-            : "Check your transfer";
-  const status = delivered
-    ? `Your transfer arrived on ${destinationName}.`
-    : sourceStatus === "failed"
-      ? "The transaction failed on Stellar. Nothing was sent to the destination."
-      : confirmingCancel
-        ? canCancelBridge
-          ? "The conversion is complete. Your USDC stays in your Stellar wallet and won’t be sent."
-          : "This lets you start a new transfer. It does not cancel anything already sent to Stellar. Check your wallet activity before retrying the same transfer."
-        : busy
-          ? "Waiting for Stellar to confirm your transaction."
-          : !sameNetwork
-            ? archivedDeployment
-              ? "This transfer was saved on an older bridge. Keep the transaction details for recovery."
-              : "This transfer was saved on another network. Keep the transaction details for recovery."
-            : waitingForDelivery
-              ? deliveryMessage
-              : reconnect
-                ? "Connect the wallet you used for the conversion to continue."
-                : conversion && sourceStatus === "confirmed"
-                  ? activeDeployment
-                    ? "Your USDC is ready. Review the bridge to send it to the destination."
-                    : "The USDC is in your wallet. This saved transfer uses an older route and can’t be continued here."
-                  : visibleCurrent?.status === "unknown"
-                    ? "Stellar hasn’t confirmed this transaction. Check again, or dismiss the record if you weren’t expecting a transfer."
-                    : "This browser saved a record, but that doesn’t mean a transfer was sent. Check its status or dismiss it.";
+  const title = integrityIssue
+    ? "Invalid saved transfer"
+    : delivered
+      ? "Transfer delivered"
+      : sourceStatus === "failed"
+        ? conversion
+          ? "Conversion failed"
+          : "Transfer failed"
+        : confirmingCancel
+          ? canCancelBridge
+            ? "Cancel this bridge?"
+            : "Dismiss this saved record?"
+          : waitingForDelivery
+            ? delivery === "unavailable"
+              ? "Delivery status unavailable"
+              : delivery === "unverified"
+                ? "Delivery not verified"
+                : "Waiting for delivery"
+            : conversion && sourceStatus === "confirmed"
+              ? "Conversion complete"
+              : "Check your transfer";
+  const status = integrityIssue
+    ? "This saved checkpoint has invalid recovery bindings. Inspect its details; continuation is blocked and no transaction will be resubmitted."
+    : delivered
+      ? `Your transfer arrived on ${destinationName}.`
+      : sourceStatus === "failed"
+        ? "The transaction failed on Stellar. Nothing was sent to the destination."
+        : confirmingCancel
+          ? canCancelBridge
+            ? "The conversion is complete. Your USDC stays in your Stellar wallet and won’t be sent."
+            : "This lets you start a new transfer. It does not cancel anything already sent to Stellar. Check your wallet activity before retrying the same transfer."
+          : busy
+            ? "Waiting for Stellar to confirm your transaction."
+            : !sameNetwork
+              ? archivedDeployment
+                ? "This transfer was saved on an older bridge. Keep the transaction details for recovery."
+                : "This transfer was saved on another network. Keep the transaction details for recovery."
+              : waitingForDelivery
+                ? deliveryMessage
+                : reconnect
+                  ? "Connect the wallet you used for the conversion to continue."
+                  : conversion && sourceStatus === "confirmed"
+                    ? activeDeployment
+                      ? "Your USDC is ready. Review the bridge to send it to the destination."
+                      : "The USDC is in your wallet. This saved transfer uses an older route and can’t be continued here."
+                    : visibleCurrent?.status === "unknown"
+                      ? "Stellar hasn’t confirmed this transaction. Check again, or dismiss the record if you weren’t expecting a transfer."
+                      : "This browser saved a record, but that doesn’t mean a transfer was sent. Check its status or dismiss it.";
   return (
     <Dialog
       id="pending-recovery"
@@ -1237,6 +1253,7 @@ function PendingTransferDialog({
               className={styles.primary}
               disabled={
                 checking ||
+                (!!integrityIssue && !confirmingCancel && !terminal) ||
                 (reconnect && wallet.isConnecting) ||
                 (!sameNetwork && !confirmingCancel && !terminal)
               }
@@ -1277,7 +1294,7 @@ function PendingTransferDialog({
         id="pending-recovery-message"
         className={styles.reviewNote}
         ref={recoveryMessageRef}
-        role="status"
+        role={integrityIssue ? "alert" : "status"}
         tabIndex={-1}
       >
         {status}
@@ -1304,6 +1321,30 @@ function PendingTransferDialog({
           </summary>
           <div className={styles.transactionIdentity}>
             <span>Source transaction on Stellar Testnet</span>
+            <dl aria-label="Saved checkpoint integrity details">
+              <div>
+                <dt>Router</dt>
+                <dd className={styles.address}>{checkpoint.router}</dd>
+              </div>
+              <div>
+                <dt>Network</dt>
+                <dd>{checkpoint.networkPassphrase ?? TESTNET.networkPassphrase}</dd>
+              </div>
+              <div>
+                <dt>Stage</dt>
+                <dd>{checkpoint.stage}</dd>
+              </div>
+              <div>
+                <dt>Amount in stroops</dt>
+                <dd className={styles.address}>{checkpoint.bridgeAmount}</dd>
+              </div>
+              <div>
+                <dt>Destination</dt>
+                <dd>
+                  {checkpoint.destination} · route {checkpoint.route}
+                </dd>
+              </div>
+            </dl>
             <div className={styles.transactionIdentityValue}>
               <CopyableAddress value={checkpoint.txHash} label="transaction hash" />
             </div>
@@ -1463,8 +1504,7 @@ export function Bridge() {
   const runtime = useRuntimeCapabilities();
   const wallet = useStellarWallet();
   const checkpoint = useTransferCheckpoint();
-  const searchParams = useSearchParams();
-  const searchString = searchParams.toString();
+  const checkpointInspection = useCheckpointRecordInspection();
   const [openedRecovery, setOpenedRecovery] = useState<string | null>(null);
   const recoveryKey = checkpoint ? recoveryDialogKey(checkpoint) : null;
   const recoveryOpen = recoveryKey !== null && openedRecovery === recoveryKey;
@@ -2631,9 +2671,22 @@ export function Bridge() {
           </details>
         )}
         {checkpointStorageError && (
-          <p role="alert" className={styles.error}>
-            {checkpointStorageError}
-          </p>
+          <>
+            <p role="alert" className={styles.error}>
+              {checkpointStorageError}
+            </p>
+            {checkpointInspection && (
+              <details className={styles.support}>
+                <summary>Inspect saved recovery record</summary>
+                {checkpointInspection.fields.map((field) => (
+                  <p className={styles.address} key={field.name}>
+                    {field.name}: {field.value}
+                  </p>
+                ))}
+                <pre className={styles.address}>{checkpointInspection.rawPreview}</pre>
+              </details>
+            )}
+          </>
         )}
         {!error && !wallet.error && !wallet.networkMismatch && quoteError && quoteDiagnostic ? (
           <div role="alert" className={styles.limitDiagnostic}>

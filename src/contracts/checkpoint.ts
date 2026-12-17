@@ -42,6 +42,7 @@ export function hasVerifiedBridgeBalance(available: bigint, bridgeAmount: string
 const key = "hyperion.testnet.pending-transfer";
 const event = "hyperion:pending-transfer";
 const revisionKey = `${key}.revision`;
+const MAX_CHECKPOINT_AMOUNT = (1n << 127n) - 1n;
 let memoryRevision = 0;
 let probeGeneration = 0;
 export interface CheckpointStorageDiagnostics {
@@ -248,6 +249,74 @@ export function checkpointRecoveryDeploymentMatches(checkpoint: TransferCheckpoi
       checkpoint.deploymentCommit === archived.commit) &&
     (checkpoint.token === undefined || checkpoint.token === TESTNET.token),
   );
+}
+
+/** Validate every stored binding needed before recovery may use saved state. */
+export function checkpointRecoveryIssue(checkpoint: TransferCheckpoint): string | null {
+  if (!checkpointRecoveryDeploymentMatches(checkpoint))
+    return "This checkpoint does not match a supported router and network deployment; it may belong to another network.";
+  const record = checkpoint as unknown as Record<string, unknown>;
+  if (record.stage !== "conversion" && record.stage !== "bridge")
+    return "The saved transaction stage is invalid.";
+  if (typeof record.bridgeAmount !== "string" || !/^\d+$/.test(record.bridgeAmount))
+    return "The saved amount is not an exact integer.";
+  try {
+    const amount = BigInt(record.bridgeAmount);
+    if (amount <= 0n || amount > MAX_CHECKPOINT_AMOUNT)
+      return "The saved amount is outside the supported Stellar transaction range.";
+  } catch {
+    return "The saved amount is not an exact integer.";
+  }
+  try {
+    if (typeof record.destination !== "string") return "The saved destination is not supported.";
+    destinationFor(record.destination);
+  } catch {
+    return "The saved destination is not supported.";
+  }
+  if (record.route !== 0 && record.route !== 1) return "The saved bridge route is invalid.";
+  return null;
+}
+
+export interface CheckpointRecordInspection {
+  readonly rawPreview: string;
+  readonly fields: readonly { readonly name: string; readonly value: string }[];
+}
+
+/** Read a bounded, escaped preview without treating invalid contents as recovery state. */
+export function inspectCheckpointRecord(raw: string | null): CheckpointRecordInspection | null {
+  if (raw === null) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return { rawPreview: raw.slice(0, 512), fields: [] };
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    return { rawPreview: raw.slice(0, 512), fields: [] };
+  const record = value as Record<string, unknown>;
+  const names = [
+    "router",
+    "networkPassphrase",
+    "chain",
+    "deploymentCommit",
+    "token",
+    "stage",
+    "bridgeAmount",
+    "destination",
+    "route",
+    "txHash",
+  ] as const;
+  const fields = names.flatMap((name) => {
+    const field = record[name];
+    if (typeof field !== "string" && typeof field !== "number") return [];
+    return [{ name, value: String(field).slice(0, 512) }];
+  });
+  return { rawPreview: raw.slice(0, 512), fields };
+}
+
+export function useCheckpointRecordInspection(): CheckpointRecordInspection | null {
+  const raw = useSyncExternalStore(subscribe, snapshot, () => null);
+  return useMemo(() => inspectCheckpointRecord(raw), [raw]);
 }
 
 export type CheckpointComparison = "same" | "conflict";
@@ -472,10 +541,10 @@ function storageRecoveryError(): string | null {
   }
   if (!raw) return null;
   const parsed = parseCheckpoint(raw);
-  if (parsed)
-    return checkpointNetworkMatches(parsed)
-      ? null
-      : "This saved transaction belongs to another network or router deployment. Reconnect to its original deployment; its exact checkpoint is preserved.";
+  if (parsed) {
+    const issue = checkpointRecoveryIssue(parsed);
+    return issue ? `${issue} Its exact checkpoint is preserved for inspection.` : null;
+  }
   try {
     const record = JSON.parse(raw) as {
       schemaVersion?: unknown;
@@ -579,8 +648,9 @@ export function saveCheckpoint(
     throw new Error(
       storageRecoveryError() ?? "The saved recovery record cannot be safely migrated.",
     );
-  if (value && !parseCheckpoint(JSON.stringify(value)))
-    throw new Error("Invalid recovery data. No transaction was submitted.");
+  const parsedValue = value ? parseCheckpoint(JSON.stringify(value)) : null;
+  if (value && (!parsedValue || checkpointRecoveryIssue(parsedValue)))
+    throw new Error("Invalid recovery data. The signed checkpoint was not changed.");
   if (
     (existing && !checkpointRecoveryDeploymentMatches(existing)) ||
     (value && !checkpointRecoveryDeploymentMatches(value))

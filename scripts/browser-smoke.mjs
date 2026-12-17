@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { chromium, firefox } from "@playwright/test";
+import { mkdir, readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { chromium, expect, firefox } from "@playwright/test";
 
 // Run a local Next server first. Fixtures exercise read-only recovery and never sign.
 if (process.env.HYPERION_BROWSER_MOCKED !== "1")
@@ -14,6 +15,8 @@ const maxConsoleEvents = 100;
 const maxConsoleMessageLength = 1000;
 const maxScreenshots = 12;
 const executablePath = process.env.HYPERION_BROWSER_EXECUTABLE;
+const artifactDirectory = resolve("artifacts");
+await mkdir(artifactDirectory, { recursive: true });
 const deployment = JSON.parse(
   await readFile(new URL("../src/config/testnet-deployment.json", import.meta.url), "utf8"),
 );
@@ -586,11 +589,190 @@ try {
       `Horizontal overflow on ${route}`,
     );
   }
-  expectAudit(
-    pageErrorCount === 0,
-    "Browser runtime",
-    "has no uncaught errors",
-    `${pageErrorCount} errors: ${errors.join("; ")}`,
+  // Verify wallet network change detection and wrong network blocking in browser.
+  const networkPage = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+  networkPage.on("pageerror", (error) => errors.push(error.message));
+  await networkPage.addInitScript(() => {
+    window.freighter = true;
+    window.__freighterNetwork = "Public Global Stellar Network ; September 2015";
+    window.addEventListener("message", (event) => {
+      const data = event.data;
+      if (data && data.source === "FREIGHTER_EXTERNAL_MSG_REQUEST") {
+        if (data.type === "REQUEST_CONNECTION_STATUS") {
+          window.postMessage(
+            {
+              source: "FREIGHTER_EXTERNAL_MSG_RESPONSE",
+              messagedId: data.messageId,
+              isConnected: true,
+              data: { isConnected: true },
+            },
+            window.location.origin,
+          );
+        } else if (data.type === "REQUEST_ACCESS" || data.type === "REQUEST_PUBLIC_KEY") {
+          window.postMessage(
+            {
+              source: "FREIGHTER_EXTERNAL_MSG_RESPONSE",
+              messagedId: data.messageId,
+              publicKey: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+              address: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+              data: {
+                publicKey: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+                address: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+              },
+            },
+            window.location.origin,
+          );
+        } else if (data.type === "REQUEST_NETWORK_DETAILS") {
+          const details = {
+            network: window.__freighterNetwork.includes("Test") ? "TESTNET" : "PUBLIC",
+            networkPassphrase: window.__freighterNetwork,
+            networkUrl: "https://horizon-testnet.stellar.org",
+          };
+          window.postMessage(
+            {
+              source: "FREIGHTER_EXTERNAL_MSG_RESPONSE",
+              messagedId: data.messageId,
+              networkDetails: details,
+              ...details,
+              data: {
+                networkDetails: details,
+                ...details,
+              },
+            },
+            window.location.origin,
+          );
+        }
+      }
+    });
+  });
+  await networkPage.goto(origin, { waitUntil: "networkidle" });
+  await networkPage.getByRole("button", { name: "Connect Stellar wallet", exact: true }).click();
+  await networkPage.getByRole("button", { name: "Freighter" }).click();
+  await networkPage.getByRole("button", { name: "Open wallet portfolio" }).click();
+  const networkDrawer = networkPage.getByRole("dialog", { name: "Wallet portfolio" });
+  await networkPage
+    .getByText("Switch Freighter to Stellar Testnet before signing.")
+    .first()
+    .waitFor();
+  // Switching wallet network to Testnet updates the status and clears the warning.
+  await networkPage.evaluate(() => {
+    window.__freighterNetwork = "Test SDF Network ; September 2015";
+  });
+  await networkDrawer.getByRole("region", { name: "Balances" }).waitFor();
+  await networkPage.close();
+
+  // Touch targets and small screens. The dialog body scrolls while its close control and the
+  // recovery action stay inside the viewport, long amounts and hashes never overlap the controls
+  // beside them, and 320 by 640 CSS pixels stands in for a 640 pixel window at 200 percent zoom.
+  const box = (locator) =>
+    locator.evaluate((node) => {
+      const rect = node.getBoundingClientRect();
+      return {
+        width: rect.width,
+        height: rect.height,
+        top: rect.top,
+        bottom: rect.bottom,
+        left: rect.left,
+        right: rect.right,
+      };
+    });
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 320, height: 640 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto(origin, { waitUntil: "networkidle" });
+    await page.getByRole("heading", { name: "Bridge assets" }).waitFor();
+    await page.getByLabel("Amount to send").fill("123456789.1234567");
+    const amountBox = await box(page.getByLabel("Amount to send"));
+    const tokenBox = await box(
+      page.getByRole("button", { name: "Choose source token", exact: true }),
+    );
+    assert.ok(
+      amountBox.bottom <= tokenBox.top + 0.5 || amountBox.right <= tokenBox.left + 0.5,
+      `Long amount overlaps the token selector at ${viewport.width}px`,
+    );
+    await page.getByRole("button", { name: "Choose source token", exact: true }).click();
+    const tokenDialog = page.getByRole("dialog", { name: "Choose a token" });
+    await tokenDialog.waitFor();
+    const tokenDialogBox = await box(tokenDialog);
+    assert.ok(
+      tokenDialogBox.left >= 0 && tokenDialogBox.right <= viewport.width + 0.5,
+      `Dialog overflows the narrow viewport at ${viewport.width}px`,
+    );
+    assert.ok(
+      tokenDialogBox.top >= 0 && tokenDialogBox.bottom <= viewport.height + 0.5,
+      `Dialog exceeds the viewport height at ${viewport.width}px`,
+    );
+    const closeBox = await box(tokenDialog.getByRole("button", { name: "Close selector" }));
+    assert.ok(closeBox.width >= 40 && closeBox.height >= 40, "Dialog close target below 44px");
+    assert.ok(
+      closeBox.top >= 0 && closeBox.bottom <= viewport.height + 0.5,
+      `Dialog close control outside the viewport at ${viewport.width}px`,
+    );
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+
+    // A saved recovery identity with a long hash and amount keeps its action and copy control
+    // separate from the wrapping text.
+    await page.evaluate((router) => {
+      localStorage.setItem(
+        "hyperion.testnet.pending-transfer",
+        JSON.stringify({
+          router,
+          account: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+          recipient: "0x" + "b".repeat(40),
+          destination: "sepolia",
+          route: 1,
+          bridgeAmount: "170141183460469231731687303715884105728",
+          stage: "bridge",
+          txHash: "a".repeat(64),
+        }),
+      );
+      window.dispatchEvent(new Event("hyperion:pending-transfer"));
+    }, router);
+    await savedRecord.click();
+    const recovery = page.getByRole("dialog", { name: "Check your transfer" });
+    await recovery.waitFor();
+    await recovery.getByText("Transaction details", { exact: true }).click();
+    const hashBox = await box(recovery.locator("code").first());
+    const copyBox = await box(recovery.getByRole("button", { name: "Copy transaction hash" }));
+    assert.ok(
+      copyBox.top >= hashBox.bottom - 0.5 || copyBox.left >= hashBox.right - 0.5,
+      `Transaction hash overlaps its copy control at ${viewport.width}px`,
+    );
+    const statusAction = recovery.getByRole("button", { name: "Check status" });
+    await expect(recovery.getByText(/invalid recovery bindings/i)).toBeVisible();
+    await expect(statusAction).toBeDisabled();
+    await expect(
+      recovery.getByText("170141183460469231731687303715884105728", { exact: true }),
+    ).toBeVisible();
+    if (viewport.width === 390)
+      await recovery.screenshot({
+        path: resolve(artifactDirectory, "issue-88-invalid-checkpoint.png"),
+      });
+    await statusAction.scrollIntoViewIfNeeded();
+    const statusBox = await box(statusAction);
+    assert.ok(statusBox.height >= 40, "Recovery action below the touch target minimum");
+    assert.ok(
+      statusBox.top >= 0 && statusBox.bottom <= viewport.height + 0.5,
+      `Recovery action stays out of reach at ${viewport.width}px`,
+    );
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+      false,
+      `Horizontal overflow with a long hash at ${viewport.width}px`,
+    );
+    await page.evaluate(() => {
+      localStorage.removeItem("hyperion.testnet.pending-transfer");
+      window.dispatchEvent(new Event("hyperion:pending-transfer"));
+    });
+  }
+  assert.deepEqual(errors, [], "Uncaught browser errors");
+  assert.deepEqual(
+    submissionCalls,
+    [],
+    "This read-only smoke check must never submit or broadcast a signed transaction.",
   );
   await writeEvidence();
   console.log(
