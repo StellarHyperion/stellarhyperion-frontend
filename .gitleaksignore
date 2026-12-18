@@ -1,0 +1,8 @@
+# Reviewed historical false positives: public contract addresses, auth digests and ledger-key XDR.
+# Exact commit/file/rule/line fingerprints only; new findings remain blocked.
+39f0b6aec97e242b6d341708a3e001af668edbc9:test/backend-api.test.ts:generic-api-key:39
+672ac1cee1ea5707e7ef5fde9176673d19a5178c:scripts/browser-activity-smoke.mjs:generic-api-key:31
+77aaa4663265839aebe1b3435c9cb1e55f331b3d:test/live-transfer.test.ts:generic-api-key:74
+a0ea727c328d6f74f2bf3bb3e7084adac2a3d0f8:test/backend-api.test.ts:generic-api-key:348
+a0ea727c328d6f74f2bf3bb3e7084adac2a3d0f8:test/backend-api.test.ts:generic-api-key:99
+d82844ac8e9e5d9e850517e2e6285f62302867ae:scripts/browser-transfer-labels.mjs:generic-api-key:19

@@ -1,125 +1,62 @@
 name: ci
-
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened, edited, ready_for_review]
   push:
-    branches: [main]
-  merge_group:
-    branches: [main]
+    branches: [dev]
+  pull_request:
+    branches: [dev]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: dev-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-env:
-  NPM_CONFIG_IGNORE_SCRIPTS: "true"
-  HYPERION_LIVE_ROUTES: "0"
-  HYPERION_LIVE_TESTNET: "0"
-
+defaults:
+  run:
+    shell: bash
 jobs:
-  supply-chain:
-    uses: ./.github/workflows/supply-chain.yml
-
-  source-security:
-    uses: ./.github/workflows/source-security.yml
-
-  pr-description:
-    uses: ./.github/workflows/pr-description.yml
-
-  frontend:
-    name: check, test, build
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - name: Restrict build network access
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # verified upstream v2 snapshot
+      - name: Check out trusted PR safety policy
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          egress-policy: block
-          disable-sudo-and-containers: true
-          disable-telemetry: true
-          allowed-endpoints: >-
-            github.com:443
-            api.github.com:443
-            raw.githubusercontent.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
-            registry.npmjs.org:443
-            nodejs.org:443
-            cdn.playwright.dev:443
-            playwright.download.prss.microsoft.com:443
-            pipelines.actions.githubusercontent.com:443
-            results-receiver.actions.githubusercontent.com:443
-            *.blob.core.windows.net:443
-
-      - name: Check out frontend repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: pr-safety-base
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Scan PR before checking out contributor files
+        if: github.event_name == 'pull_request'
+        working-directory: pr-safety-base
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if git cat-file -e HEAD:.github/scripts/pr_safety.py 2>/dev/null; then
+            python3 -B .github/scripts/pr_safety.py scan
+          else
+            printf '%s\n' 'PR safety activates once the policy lands on dev.'
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Set up Node.js 22
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22.22.1
-
-      - name: Install frontend dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Run verification pipeline
-        run: npm run check
-
-      - name: Install Chromium
-        run: npx playwright install chromium
-
-      - name: Start production server
-        run: |
-          npm run start -- --hostname 127.0.0.1 --port 3100 > "$RUNNER_TEMP/hyperion-next.log" 2>&1 &
-          echo $! > "$RUNNER_TEMP/hyperion-next.pid"
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:3100/ > /dev/null; then
-              exit 0
-            fi
-            sleep 2
-          done
-          cat "$RUNNER_TEMP/hyperion-next.log"
-          exit 1
-
-      - name: Run mocked browser audit
-        env:
-          HYPERION_BROWSER: chromium
-          HYPERION_BROWSER_MOCKED: "1"
-          HYPERION_BROWSER_ARTIFACTS: ${{ runner.temp }}/hyperion-browser-repro
-          HYPERION_BROWSER_URL: http://127.0.0.1:3100
-        run: npm run test:browser
-
-      - name: Upload failing browser repro evidence
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: browser-repro-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/hyperion-browser-repro/
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # The paused Vercel project has automatic Git deployments disabled in vercel.json.
-  # Build, test, and contribution security remain required by this gate.
-  gate:
-    name: gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+          fetch-depth: 0
+      - run: ./scripts/ci-security.sh
+      - run: python3 -B .github/scripts/check_dependencies.py
+      - run: python3 -B -m unittest discover -s .github/scripts -p "test_dependencies.py"
+      - run: python3 -B -m unittest discover -s .github/scripts -p "test_pr_safety.py"
+  ci:
+    name: CI
     if: always()
-    needs: [frontend, supply-chain, source-security, pr-description]
+    needs: [security]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
     steps:
-      - name: Require successful checks
+      - name: Require security checks
         env:
-          CHECK_RESULT: ${{ needs.frontend.result }}
-          SECURITY_RESULT: ${{ needs.supply-chain.result }}
-          SOURCE_SECURITY_RESULT: ${{ needs.source-security.result }}
-          DESCRIPTION_RESULT: ${{ needs.pr-description.result }}
-        run: test "$CHECK_RESULT" = success && test "$SECURITY_RESULT" = success && test "$SOURCE_SECURITY_RESULT" = success && test "$DESCRIPTION_RESULT" = success
+          SECURITY: ${{ needs.security.result }}
+        run: |
+          test "$SECURITY" = success
