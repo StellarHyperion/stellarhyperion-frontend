@@ -35,10 +35,16 @@ export function getOptionalExplorerUrl(
 
 /**
  * Returns the block explorer deep link for a transaction hash or account address
- * given the specific network chain key.
+ * given a registered network chain key, or null for unregistered chains.
  */
-export function getExplorerUrl(chainKey: string, type: "tx" | "address", id: string): string {
-  const cleanId = encodeURIComponent(id.trim());
+export function getExplorerUrl(
+  chainKey: string,
+  type: "tx" | "address",
+  id: string,
+): string | null {
+  const trimmedId = id.trim();
+  if (!trimmedId) return null;
+  const cleanId = encodeURIComponent(trimmedId);
   const normalizedKey = chainKey.trim().toLowerCase();
 
   switch (normalizedKey) {
@@ -99,8 +105,7 @@ export function getExplorerUrl(chainKey: string, type: "tx" | "address", id: str
     }
 
     default: {
-      const segment = type === "tx" ? "tx" : "address";
-      return `https://sepolia.etherscan.io/${segment}/${cleanId}`;
+      return null;
     }
   }
 }

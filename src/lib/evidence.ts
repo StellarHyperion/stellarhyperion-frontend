@@ -1,5 +1,5 @@
 import { type FormattedTransfer } from "../api/backend";
-import { getExplorerUrl } from "./format";
+import { getOptionalExplorerUrl } from "./format";
 
 export type EvidenceStageKey = "source" | "provider" | "destination";
 export type EvidenceStageStatus = "confirmed" | "candidate" | "verified" | "pending" | "unknown";
@@ -10,6 +10,7 @@ export interface EvidenceStage {
   readonly status: EvidenceStageStatus;
   readonly detail: string;
   readonly href?: string;
+  readonly identifier?: string;
   readonly linkKind?: "verified" | "candidate";
   readonly linkLabel?: string;
   readonly observedAt?: string | null;
@@ -62,9 +63,11 @@ export function destinationTransactionLinkLabel(transfer: FormattedTransfer): st
 
 export function getEvidenceTimeline(transfer: FormattedTransfer): readonly EvidenceStage[] {
   const sourceHash = transfer.origin.txHash.trim();
+  const sourceHref = getOptionalExplorerUrl(transfer.origin.chain, "tx", sourceHash);
   const providerReference = transfer.rail?.reference?.trim() ?? null;
   const providerHref = publicReference(providerReference);
   const destinationHash = transfer.destination.txHash?.trim() ?? null;
+  const destinationHref = getOptionalExplorerUrl(transfer.destination.chain, "tx", destinationHash);
   const destinationVerified = hasVerifiedDestinationEvidence(transfer);
 
   return [
@@ -75,9 +78,14 @@ export function getEvidenceTimeline(transfer: FormattedTransfer): readonly Evide
       detail: sourceHash ? "Committed on the origin chain." : "Source confirmation is unknown.",
       ...(sourceHash
         ? {
-            href: getExplorerUrl(transfer.origin.chain, "tx", sourceHash),
-            linkKind: "verified" as const,
-            linkLabel: "View confirmed source transaction",
+            identifier: sourceHash,
+            ...(sourceHref
+              ? {
+                  href: sourceHref,
+                  linkKind: "verified" as const,
+                  linkLabel: "View confirmed source transaction",
+                }
+              : {}),
           }
         : {}),
       observedAt: transfer.origin.observedAt,
@@ -117,9 +125,14 @@ export function getEvidenceTimeline(transfer: FormattedTransfer): readonly Evide
           : "Waiting for an independently verified destination payment.",
       ...(destinationHash
         ? {
-            href: getExplorerUrl(transfer.destination.chain, "tx", destinationHash),
-            linkKind: destinationVerified ? ("verified" as const) : ("candidate" as const),
-            linkLabel: destinationTransactionLinkLabel(transfer),
+            identifier: destinationHash,
+            ...(destinationHref
+              ? {
+                  href: destinationHref,
+                  linkKind: destinationVerified ? ("verified" as const) : ("candidate" as const),
+                  linkLabel: destinationTransactionLinkLabel(transfer),
+                }
+              : {}),
           }
         : {}),
       observedAt: transfer.destination.deliveredAt,

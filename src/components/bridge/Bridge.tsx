@@ -510,19 +510,14 @@ function QuoteDetails({
           <div>
             <dt>Provider relay budget (separate)</dt>
             <dd>
-              {amountLabel(
-                quote.relayGas,
-                7,
-                quote.route === 0 ? "USDC" : "XLM",
-                translations,
-              )}
+              {amountLabel(quote.relayGas, 7, quote.route === 0 ? "USDC" : "XLM", translations)}
             </dd>
           </div>
         </dl>
         <p className={styles.reviewNote}>
-          The Stellar network fee is shown separately from the USDC source-token debit.
-          Destination network fees are not estimated or invented when verified data is unavailable.
-          Provider relay budgets are distinct from network fees.
+          The Stellar network fee is shown separately from the USDC source-token debit. Destination
+          network fees are not estimated or invented when verified data is unavailable. Provider
+          relay budgets are distinct from network fees.
         </p>
       </details>
     </>
@@ -1304,16 +1299,29 @@ function PendingTransferDialog({
       >
         {status}
       </p>
-      {waitingForDelivery && !terminal && !confirmingCancel && !busy && sameNetwork && (
-        <a
-          className={styles.transactionLink}
-          href={getExplorerUrl(checkpoint.destination, "address", checkpoint.recipient)}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          View destination wallet <ArrowUpRight size={14} aria-hidden="true" />
-        </a>
-      )}
+      {waitingForDelivery &&
+        !terminal &&
+        !confirmingCancel &&
+        !busy &&
+        sameNetwork &&
+        (() => {
+          const destinationWalletUrl = getExplorerUrl(
+            checkpoint.destination,
+            "address",
+            checkpoint.recipient,
+          );
+          if (!destinationWalletUrl) return null;
+          return (
+            <a
+              className={styles.transactionLink}
+              href={destinationWalletUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              View destination wallet <ArrowUpRight size={14} aria-hidden="true" />
+            </a>
+          );
+        })()}
       {error && (confirmingCancel || visibleCurrent?.status !== "unknown") && (
         <p role="alert" className={styles.error}>
           {error}
@@ -2051,8 +2059,7 @@ export function Bridge() {
             amount: formatUnits(reviewed.intent.amount, 7),
           },
           { recipient: current.recipient, amount: current.amount },
-        ) ??
-          "The reviewed transfer intent changed. Review the updated path before signing.",
+        ) ?? "The reviewed transfer intent changed. Review the updated path before signing.",
       );
       return;
     }

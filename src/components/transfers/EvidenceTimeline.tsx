@@ -3,6 +3,7 @@ import type { FormattedTransfer } from "../../api";
 import { formatActivityTimestamp, type ActivityTimeMode } from "../../lib/activity-time";
 import { getEvidenceTimeline, type EvidenceStage } from "../../lib/evidence";
 import { EvidenceProofDrawer } from "./EvidenceProofDrawer";
+import { CopyableIdentifier } from "./CopyableIdentifier";
 import styles from "./EvidenceTimeline.module.css";
 
 interface EvidenceTimelineProps {
@@ -43,7 +44,7 @@ export function EvidenceTimeline({
                 </div>
                 <div className={styles.detail}>
                   {stage.detail}
-                  {stage.href && (
+                  {stage.href ? (
                     <>
                       {" "}
                       <a
@@ -56,7 +57,13 @@ export function EvidenceTimeline({
                         {stage.linkLabel ?? evidenceLink(stage)}
                       </a>
                     </>
-                  )}
+                  ) : stage.identifier ? (
+                    <CopyableIdentifier
+                      value={stage.identifier}
+                      label={`${stage.label.toLowerCase()} identifier`}
+                      note="No block explorer is registered for this chain."
+                    />
+                  ) : null}
                   <p>
                     Observed at ({timeMode === "utc" ? "UTC" : "Local"}):{" "}
                     {observedAt ? (
