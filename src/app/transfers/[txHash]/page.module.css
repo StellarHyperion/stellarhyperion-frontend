@@ -84,6 +84,45 @@
   gap: var(--space-3);
 }
 
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.sectionHeader h2 {
+  margin: 0;
+}
+
+.sectionShare {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.copyAction {
+  border: 1px solid var(--edge-color);
+  border-radius: var(--radius-control);
+  background: var(--surface-well);
+  color: var(--text-primary);
+  padding: var(--space-2) var(--space-3);
+  min-block-size: var(--tap-target);
+  min-inline-size: var(--tap-target);
+  cursor: pointer;
+}
+
+.copyAction:hover {
+  background: var(--surface-panel);
+  border-color: var(--edge-color-strong);
+}
+
+.copyStatus {
+  color: var(--text-secondary);
+  font-size: var(--type-mono-sm-size);
+}
+
 .amounts {
   display: grid;
   gap: var(--space-3);

@@ -24,6 +24,13 @@ import { EvidenceTimeline } from "../../../components/transfers/EvidenceTimeline
 import { useVisibilityPoll } from "../../../lib/visibility-poll";
 import { ActivityRequestGuard } from "../../../lib/activity-request";
 import { readTransfersReturnHref } from "../../../lib/transfer-filters";
+import {
+  buildTransferSectionUrl,
+  DESTINATION_DETAILS_SECTION_ID,
+  parseTransferSectionFragment,
+  SOURCE_DETAILS_SECTION_ID,
+  type TransferDetailSectionId,
+} from "../../../lib/transfer-section-links";
 import styles from "./page.module.css";
 export default function TransferDetailPage({ params }: { params: Promise<{ txHash: string }> }) {
   const { txHash } = use(params);
@@ -48,6 +55,69 @@ export default function TransferDetailPage({ params }: { params: Promise<{ txHas
     />
   );
 }
+function SectionShareControl({
+  sectionId,
+  label,
+}: {
+  readonly sectionId: TransferDetailSectionId;
+  readonly label: string;
+}) {
+  const [feedback, setFeedback] = useState<"idle" | "copied" | "failed">("idle");
+  const [announcement, setAnnouncement] = useState("");
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastAnnouncementRef = useRef("");
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const handleCopy = async () => {
+    if (timerRef.current !== null) clearTimeout(timerRef.current);
+    const shareUrl = buildTransferSectionUrl(window.location.href, sectionId);
+    let ok = false;
+    try {
+      const clipboard = navigator.clipboard as Partial<Clipboard> | undefined;
+      if (!clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await clipboard.writeText(shareUrl);
+      ok = true;
+    } catch {
+      ok = false;
+    }
+    const baseMessage = ok ? "Copied" : "Copy failed";
+    const nextMessage =
+      baseMessage === lastAnnouncementRef.current ? `${baseMessage}\u00A0` : baseMessage;
+    lastAnnouncementRef.current = nextMessage;
+    setFeedback(ok ? "copied" : "failed");
+    setAnnouncement(nextMessage);
+    timerRef.current = setTimeout(() => {
+      setFeedback("idle");
+      setAnnouncement("");
+      timerRef.current = null;
+    }, 2000);
+  };
+
+  return (
+    <span className={`${styles.sectionShare} ${styles.noPrint}`}>
+      <button
+        type="button"
+        className={styles.copyAction}
+        onClick={() => {
+          void handleCopy();
+        }}
+        data-copied={feedback === "copied" ? "" : undefined}
+        data-failed={feedback === "failed" ? "" : undefined}
+      >
+        {label}
+      </button>
+      <span className={styles.copyStatus} role="status">
+        {announcement}
+      </span>
+    </span>
+  );
+}
+
 function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref: string }) {
   const [retry, setRetry] = useState(0);
   const [record, setRecord] = useState<FormattedTransfer | null>(null);
@@ -137,6 +207,37 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
   );
 
   const proofLeg = describeProofLegStatus(record, origin);
+  const navigatedFragmentRef = useRef<string | null>(null);
+  const hasSourceSection = origin !== null || error !== null;
+  const hasDestinationSection = record !== null || !loading;
+
+  useEffect(() => {
+    navigatedFragmentRef.current = null;
+  }, [txHash]);
+
+  useEffect(() => {
+    const focusFragmentTarget = (force: boolean) => {
+      const targetId = parseTransferSectionFragment(window.location.hash);
+      if (!targetId) return;
+      if (!force && navigatedFragmentRef.current === targetId) return;
+      const element = document.getElementById(targetId);
+      if (!element) return;
+      navigatedFragmentRef.current = targetId;
+      if (typeof element.scrollIntoView === "function") {
+        element.scrollIntoView({ behavior: "auto", block: "start" });
+      }
+      element.focus({ preventScroll: true });
+    };
+
+    focusFragmentTarget(false);
+    const handleHashChange = () => {
+      focusFragmentTarget(true);
+    };
+    window.addEventListener("hashchange", handleHashChange);
+    return () => {
+      window.removeEventListener("hashchange", handleHashChange);
+    };
+  }, [hasSourceSection, hasDestinationSection]);
 
   return (
     <Column>
@@ -172,7 +273,28 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
             </p>
           </section>
         )}
-        {error && (
+        {error && !origin && (
+          <section
+            id={SOURCE_DETAILS_SECTION_ID}
+            tabIndex={-1}
+            className={styles.legPanel}
+            aria-label="Stellar transaction status"
+          >
+            <div className={styles.sectionHeader}>
+              <h2>Stellar transaction</h2>
+              <SectionShareControl sectionId={SOURCE_DETAILS_SECTION_ID} label="Copy source link" />
+            </div>
+            <p role="alert">Source lookup is unavailable: {error}</p>
+            <a
+              href={getExplorerUrl("stellar-testnet", "tx", txHash)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Check the source on Stellar Explorer
+            </a>
+          </section>
+        )}
+        {error && origin && (
           <>
             <p role="alert">Source lookup is unavailable: {error}</p>
             <a
@@ -185,8 +307,16 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
           </>
         )}
         {origin && (
-          <section className={styles.legPanel} aria-label="Stellar transaction status">
-            <h2>Stellar transaction</h2>
+          <section
+            id={SOURCE_DETAILS_SECTION_ID}
+            tabIndex={-1}
+            className={styles.legPanel}
+            aria-label="Stellar transaction status"
+          >
+            <div className={styles.sectionHeader}>
+              <h2>Stellar transaction</h2>
+              <SectionShareControl sectionId={SOURCE_DETAILS_SECTION_ID} label="Copy source link" />
+            </div>
             <p role="status">
               {origin.status === "confirmed"
                 ? "Confirmed on Stellar Testnet."
@@ -204,7 +334,35 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
             </a>
           </section>
         )}
-        {indexerError && (
+        {!loading && !record && (
+          <section
+            id={DESTINATION_DETAILS_SECTION_ID}
+            tabIndex={-1}
+            className={styles.legPanel}
+            aria-label="Destination transfer details"
+          >
+            <div className={styles.sectionHeader}>
+              <h2>Destination details</h2>
+              <SectionShareControl
+                sectionId={DESTINATION_DETAILS_SECTION_ID}
+                label="Copy destination link"
+              />
+            </div>
+            {indexerError ? (
+              <p role="status">
+                {indexerError} Indexed source and destination timestamps and amounts are
+                unavailable. Destination delivery cannot be verified here.
+              </p>
+            ) : (
+              <p>
+                The indexer has not recorded this transfer yet. Source and destination timestamps
+                and indexed amounts are unavailable. This is not proof that the source transaction
+                is absent, and source confirmation alone does not verify destination delivery.
+              </p>
+            )}
+          </section>
+        )}
+        {indexerError && record && (
           <p role="status">
             {indexerError} Indexed source and destination timestamps and amounts are unavailable.
             Destination delivery cannot be verified here.
@@ -222,16 +380,20 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
             Retry read-only status lookup
           </button>
         )}
-        {!loading && !record && !indexerError && (
-          <p>
-            The indexer has not recorded this transfer yet. Source and destination timestamps and
-            indexed amounts are unavailable. This is not proof that the source transaction is
-            absent, and source confirmation alone does not verify destination delivery.
-          </p>
-        )}
         {record && (
-          <section className={styles.legPanel} aria-label="Indexed transfer status">
-            <h2>{getRouteName(record.route)}</h2>
+          <section
+            id={DESTINATION_DETAILS_SECTION_ID}
+            tabIndex={-1}
+            className={styles.legPanel}
+            aria-label="Indexed transfer status"
+          >
+            <div className={styles.sectionHeader}>
+              <h2>{getRouteName(record.route)}</h2>
+              <SectionShareControl
+                sectionId={DESTINATION_DETAILS_SECTION_ID}
+                label="Copy destination link"
+              />
+            </div>
             <p role="status">Status: {getEvidenceAwareStage(record)}</p>
             <p role="status">Delivery proof: {deliveryProofState(record, origin)}</p>
             <section className={styles.activityTransport} aria-label="Live backend activity">
