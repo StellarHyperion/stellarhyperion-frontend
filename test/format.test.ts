@@ -99,4 +99,37 @@ describe("Block Explorer Deep Links & Address Formatting", () => {
       "https://sepolia.etherscan.io/tx/0xabc",
     );
   });
+
+  it("returns null instead of a Sepolia fallback link for unregistered chains (issue 344)", () => {
+    const txHash = "0x4a8f9b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f90";
+    const address = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+
+    expect(getExplorerUrl("unknown-chain", "tx", txHash)).toBeNull();
+    expect(getExplorerUrl("optimism-sepolia", "address", address)).toBeNull();
+    expect(getExplorerUrl("", "tx", txHash)).toBeNull();
+    expect(getOptionalExplorerUrl("unregistered-l2", "tx", txHash)).toBeNull();
+    expect(getOptionalExplorerUrl("unregistered-l2", "address", address)).toBeNull();
+
+    // Known networks remain unchanged.
+    expect(getExplorerUrl("ethereum", "tx", txHash)).toBe(`https://etherscan.io/tx/${txHash}`);
+    expect(getExplorerUrl("mainnet", "address", address)).toBe(
+      `https://etherscan.io/address/${address}`,
+    );
+    expect(getExplorerUrl("base", "tx", txHash)).toBe(`https://basescan.org/tx/${txHash}`);
+    expect(getExplorerUrl("arc", "address", address)).toBe(
+      `https://explorer.arc.io/address/${address}`,
+    );
+    expect(getExplorerUrl("stellar", "tx", txHash)).toBe(
+      `https://stellar.expert/explorer/public/tx/${txHash}`,
+    );
+    expect(
+      getExplorerUrl(
+        "stellar-public",
+        "address",
+        "GCHPVETUL5E4YKDLMRIBFUGFK4PMYOVKPFALVSYMP2QDYAVBA3ITQDAI",
+      ),
+    ).toBe(
+      "https://stellar.expert/explorer/public/account/GCHPVETUL5E4YKDLMRIBFUGFK4PMYOVKPFALVSYMP2QDYAVBA3ITQDAI",
+    );
+  });
 });

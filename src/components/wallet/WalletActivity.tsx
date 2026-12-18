@@ -144,13 +144,18 @@ export default function WalletActivity({
                   {title}
                 </Link>
               ) : (
-                <a
-                  href={getExplorerUrl("stellar-testnet", "tx", hash)}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {title} <span className="mono">{shortenTxHash(hash)}</span>
-                </a>
+                (() => {
+                  const txUrl = getExplorerUrl("stellar-testnet", "tx", hash);
+                  return txUrl ? (
+                    <a href={txUrl} target="_blank" rel="noreferrer">
+                      {title} <span className="mono">{shortenTxHash(hash)}</span>
+                    </a>
+                  ) : (
+                    <span>
+                      {title} <span className="mono">{shortenTxHash(hash)}</span>
+                    </span>
+                  );
+                })()
               )}
               <p>
                 {status}
@@ -165,15 +170,15 @@ export default function WalletActivity({
           ))}
         </ul>
       )}
-      {source === "Network" && (
-        <a
-          href={getExplorerUrl("stellar-testnet", "address", account)}
-          target="_blank"
-          rel="noreferrer"
-        >
-          View account on Stellar Expert
-        </a>
-      )}
+      {source === "Network" &&
+        (() => {
+          const accountUrl = getExplorerUrl("stellar-testnet", "address", account);
+          return accountUrl ? (
+            <a href={accountUrl} target="_blank" rel="noreferrer">
+              View account on Stellar Expert
+            </a>
+          ) : null;
+        })()}
     </div>
   );
 }

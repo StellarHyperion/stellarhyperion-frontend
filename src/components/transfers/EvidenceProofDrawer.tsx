@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { fetchTransferEvidence, type FormattedTransfer } from "../../api/backend";
 import { publicIdentifier, publicReference } from "../../lib/evidence";
 import { PROOF_CHECKS, type ProofCheck, type TransferProof } from "../../lib/transfer-proof";
+import { CopyableIdentifier } from "./CopyableIdentifier";
 import styles from "./EvidenceTimeline.module.css";
 
 export function EvidenceProofDrawer({ transfer }: { readonly transfer: FormattedTransfer }) {
@@ -18,7 +19,6 @@ export function EvidenceProofDrawer({ transfer }: { readonly transfer: Formatted
     const timer = setTimeout(() => {
       setLoading(true);
       setFailed(false);
-      setProof(null);
       void fetchTransferEvidence(transfer, controller.signal)
         .then((result) => {
           if (!controller.signal.aborted) setProof(result);
@@ -54,6 +54,7 @@ export function EvidenceProofDrawer({ transfer }: { readonly transfer: Formatted
   return (
     <details
       className={styles.proofDrawer}
+      open={open}
       onToggle={(event) => {
         setOpen(event.currentTarget.open);
       }}
@@ -67,7 +68,13 @@ export function EvidenceProofDrawer({ transfer }: { readonly transfer: Formatted
       <dl className={styles.references}>
         <div>
           <dt>Source transaction</dt>
-          <dd>{sourceHash ?? "Public hash unavailable"}</dd>
+          <dd>
+            {sourceHash ? (
+              <CopyableIdentifier value={sourceHash} label="source transaction" />
+            ) : (
+              "Public hash unavailable"
+            )}
+          </dd>
         </div>
         <div>
           <dt>Source block / ledger</dt>
@@ -123,7 +130,16 @@ export function EvidenceProofDrawer({ transfer }: { readonly transfer: Formatted
             {references.map(([label, value]) => (
               <div key={label}>
                 <dt>{label}</dt>
-                <dd>{value ?? "Unavailable"}</dd>
+                <dd>
+                  {value ? (
+                    <CopyableIdentifier
+                      value={value}
+                      label={(label ?? "proof reference").toLowerCase()}
+                    />
+                  ) : (
+                    "Unavailable"
+                  )}
+                </dd>
               </div>
             ))}
           </dl>

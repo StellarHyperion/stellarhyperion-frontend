@@ -138,6 +138,13 @@
   font-family: var(--face-mono);
   font-size: var(--type-mono-sm-size);
 }
+.viewControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
 .groupToggle {
   display: inline-flex;
   align-items: center;
@@ -147,4 +154,18 @@
   font-size: var(--type-mono-sm-size);
   color: var(--text-secondary);
   cursor: pointer;
+}
+.timeModeToggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.timeModeLabel {
+  font-family: var(--face-mono);
+  font-size: var(--type-mono-sm-size);
+  color: var(--text-secondary);
+}
+.timeModeToggle button[aria-pressed="true"] {
+  border-color: var(--focus-color);
 }

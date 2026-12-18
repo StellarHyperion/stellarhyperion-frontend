@@ -26,6 +26,7 @@ import {
 } from "../../../lib/evidence";
 import { deliveryProofState, describeProofLegStatus } from "../../../lib/proof-state";
 import { EvidenceTimeline } from "../../../components/transfers/EvidenceTimeline";
+import { CopyableIdentifier } from "../../../components/transfers/CopyableIdentifier";
 import { useVisibilityPoll } from "../../../lib/visibility-poll";
 import { ActivityRequestGuard } from "../../../lib/activity-request";
 import { readTransfersReturnHref } from "../../../lib/transfer-filters";
@@ -212,6 +213,7 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
   );
 
   const proofLeg = describeProofLegStatus(record, origin);
+  const stellarExplorerUrl = getExplorerUrl("stellar-testnet", "tx", txHash);
   const navigatedFragmentRef = useRef<string | null>(null);
   const hasSourceSection = origin !== null || error !== null;
   const hasDestinationSection = record !== null || !loading;
@@ -290,25 +292,21 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
               <SectionShareControl sectionId={SOURCE_DETAILS_SECTION_ID} label="Copy source link" />
             </div>
             <p role="alert">Source lookup is unavailable: {error}</p>
-            <a
-              href={getExplorerUrl("stellar-testnet", "tx", txHash)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Check the source on Stellar Explorer
-            </a>
+            {stellarExplorerUrl && (
+              <a href={stellarExplorerUrl} target="_blank" rel="noopener noreferrer">
+                Check the source on Stellar Explorer
+              </a>
+            )}
           </section>
         )}
         {error && origin && (
           <>
             <p role="alert">Source lookup is unavailable: {error}</p>
-            <a
-              href={getExplorerUrl("stellar-testnet", "tx", txHash)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Check the source on Stellar Explorer
-            </a>
+            {stellarExplorerUrl && (
+              <a href={stellarExplorerUrl} target="_blank" rel="noopener noreferrer">
+                Check the source on Stellar Explorer
+              </a>
+            )}
           </>
         )}
         {origin && (
@@ -330,13 +328,11 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
                   : "Outcome unknown from the RPC. Check this hash before submitting again."}
             </p>
             {origin.reason && <p>{origin.reason}</p>}
-            <a
-              href={getExplorerUrl("stellar-testnet", "tx", txHash)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              View on Stellar Explorer
-            </a>
+            {stellarExplorerUrl && (
+              <a href={stellarExplorerUrl} target="_blank" rel="noopener noreferrer">
+                View on Stellar Explorer
+              </a>
+            )}
           </section>
         )}
         {!loading && !record && (
@@ -506,40 +502,57 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
                   not a second source transfer.
                 </p>
                 {(() => {
+                  const previousHash = record.proofRevision.previousTxHash?.trim() ?? "";
+                  if (!previousHash) return null;
                   const previousUrl = getOptionalExplorerUrl(
                     record.destination.chain,
                     "tx",
-                    record.proofRevision.previousTxHash,
+                    previousHash,
                   );
                   return previousUrl ? (
                     <a href={previousUrl} target="_blank" rel="noopener noreferrer">
                       Inspect candidate original destination reference (not verified)
                     </a>
-                  ) : null;
+                  ) : (
+                    <CopyableIdentifier
+                      value={previousHash}
+                      label="original destination transaction hash"
+                      note={`No block explorer is registered for ${record.destination.chain}.`}
+                    />
+                  );
                 })()}
                 {(() => {
+                  const replacementHash = record.proofRevision.replacementTxHash?.trim() ?? "";
+                  if (!replacementHash) return null;
                   const replacementUrl = getOptionalExplorerUrl(
                     record.destination.chain,
                     "tx",
-                    record.proofRevision.replacementTxHash,
+                    replacementHash,
                   );
                   return replacementUrl ? (
                     <a href={replacementUrl} target="_blank" rel="noopener noreferrer">
                       Inspect candidate replacement destination reference (not verified)
                     </a>
-                  ) : null;
+                  ) : (
+                    <CopyableIdentifier
+                      value={replacementHash}
+                      label="replacement destination transaction hash"
+                      note={`No block explorer is registered for ${record.destination.chain}.`}
+                    />
+                  );
                 })()}
                 {record.proofRevision.reason && <p>{record.proofRevision.reason}</p>}
               </section>
             )}
             {record.rail?.railStatus && <p>Rail reports: {record.rail.railStatus}</p>}
             {(() => {
+              const destinationTx = record.destination.txHash?.trim() ?? "";
+              if (!destinationTx) return null;
               const destinationTxUrl = getOptionalExplorerUrl(
                 record.destination.chain,
                 "tx",
-                record.destination.txHash,
+                destinationTx,
               );
-              if (!destinationTxUrl) return null;
               return (
                 <>
                   {!hasVerifiedDestinationEvidence(record) && (
@@ -548,16 +561,24 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
                       verified.
                     </p>
                   )}
-                  <a
-                    href={destinationTxUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-evidence-link={
-                      hasVerifiedDestinationEvidence(record) ? "verified" : "candidate"
-                    }
-                  >
-                    {destinationTransactionLinkLabel(record)}
-                  </a>
+                  {destinationTxUrl ? (
+                    <a
+                      href={destinationTxUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-evidence-link={
+                        hasVerifiedDestinationEvidence(record) ? "verified" : "candidate"
+                      }
+                    >
+                      {destinationTransactionLinkLabel(record)}
+                    </a>
+                  ) : (
+                    <CopyableIdentifier
+                      value={destinationTx}
+                      label="destination transaction hash"
+                      note={`No block explorer is registered for ${record.destination.chain}.`}
+                    />
+                  )}
                 </>
               );
             })()}

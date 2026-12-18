@@ -1,6 +1,7 @@
 "use client";
 import { buildTransferDetailHref, transferRowIdentity } from "../../lib/transfer-filters";
 import { groupTransfersByObservedDay } from "../../lib/activity-grouping";
+import { formatActivityTimestamp, type ActivityTimeMode } from "../../lib/activity-time";
 import type { TransferFilters } from "../../api/backend";
 
 import Link from "next/link";
@@ -27,6 +28,7 @@ interface TransferListProps {
   readonly transfers: readonly FormattedTransfer[];
   readonly filters?: TransferFilters;
   readonly groupByDay?: boolean;
+  readonly timeMode?: ActivityTimeMode;
 }
 
 function getStageClass(stage: TransferLifecycleStage): string {
@@ -49,9 +51,11 @@ function getStageClass(stage: TransferLifecycleStage): string {
 function TransferCard({
   transfer: t,
   filters,
+  timeMode,
 }: {
   readonly transfer: FormattedTransfer;
   readonly filters?: TransferFilters | undefined;
+  readonly timeMode: ActivityTimeMode;
 }): ReactElement {
   return (
     <article className={styles.transferCard}>
@@ -63,7 +67,7 @@ function TransferCard({
           </span>
         </div>
         <time className={styles.timestamp} dateTime={t.origin.observedAt}>
-          {new Date(t.origin.observedAt).toLocaleString()}
+          {formatActivityTimestamp(t.origin.observedAt, timeMode)}
         </time>
       </div>
 
@@ -231,7 +235,7 @@ function TransferCard({
 
       <details className={styles.proofDrawer}>
         <summary>Inspect proof evidence</summary>
-        <EvidenceTimeline transfer={t} />
+        <EvidenceTimeline transfer={t} timeMode={timeMode} />
       </details>
 
       <div className={styles.cardBottom}>
@@ -273,11 +277,12 @@ export function TransferList({
   transfers,
   filters,
   groupByDay = false,
+  timeMode = "local",
 }: TransferListProps): ReactElement | null {
   if (transfers.length === 0) return null;
 
   if (groupByDay) {
-    const groups = groupTransfersByObservedDay(transfers);
+    const groups = groupTransfersByObservedDay(transfers, timeMode);
     return (
       <div className={styles.transferList} role="feed" aria-label="Transfers list">
         {groups.map((group, groupIndex) => (
@@ -288,7 +293,12 @@ export function TransferList({
           >
             <h2 className={styles.dayHeading}>{group.label}</h2>
             {group.transfers.map((t) => (
-              <TransferCard key={transferRowIdentity(t)} transfer={t} filters={filters} />
+              <TransferCard
+                key={transferRowIdentity(t)}
+                transfer={t}
+                filters={filters}
+                timeMode={timeMode}
+              />
             ))}
           </section>
         ))}
@@ -299,7 +309,12 @@ export function TransferList({
   return (
     <div className={styles.transferList} role="feed" aria-label="Transfers list">
       {transfers.map((t) => (
-        <TransferCard key={transferRowIdentity(t)} transfer={t} filters={filters} />
+        <TransferCard
+          key={transferRowIdentity(t)}
+          transfer={t}
+          filters={filters}
+          timeMode={timeMode}
+        />
       ))}
     </div>
   );
