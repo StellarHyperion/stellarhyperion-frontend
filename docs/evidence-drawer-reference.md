@@ -10,11 +10,15 @@ Key rule: **source confirmation and provider execution are never destination pro
 
 The Transfer Detail page combines three distinct read-only sources. Each source answers a different question and fails independently:
 
-| Source                         | Client Call / Endpoint                                                  | What It Establishes                                                                        | What It Does Not Establish                                                 |
-| ------------------------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| **Source RPC**                 | `readTransaction(txHash)` against Stellar Testnet RPC                   | Whether the 64-char Stellar source transaction was confirmed, failed, or remains unknown.  | Does not prove the indexer recorded the transfer or that delivery arrived. |
-| **Transfer Indexer**           | `GET /v1/transfers/by-tx/:txHash` and SSE `/v1/transfers/:id/stream`    | Indexed route, source/destination amounts, timestamps, rail diagnostics, and claim record. | Provider `railStatus` or candidate hashes do not prove final payment.      |
-| **Destination Proof Evidence** | `GET /v1/transfers/:id/evidence` (lazy-loaded in `EvidenceProofDrawer`) | Canonical receipt, block hashes, token manager mapping, exact payment, and 5 proof checks. | Only available from the indexer for route `1` (Axelar ITS).                |
+- **Source RPC** (`readTransaction(txHash)` against Stellar Testnet RPC)
+  - Establishes whether the 64-character Stellar source transaction was confirmed, failed, or remains unknown.
+  - Does not prove that the indexer recorded the transfer or that destination delivery arrived.
+- **Transfer Indexer** (`GET /v1/transfers/by-tx/:txHash` and SSE `/v1/transfers/:id/stream`)
+  - Establishes the indexed route, source and destination amounts, timestamps, rail diagnostics, proof revisions, and claim record.
+  - Provider `railStatus` or candidate hashes do not prove final payment.
+- **Destination Proof Evidence** (`GET /v1/transfers/:id/evidence`, lazy-loaded in `EvidenceProofDrawer`)
+  - Establishes the canonical receipt, block hashes, token manager mapping, exact payment, and five independent proof checks.
+  - Available from the indexer only for route `1` (Axelar ITS).
 
 You can share a direct link to the source or destination sections using the URL fragments `#source-details` and `#destination-details` (via the **Copy source link** and **Copy destination link** buttons). Changing the fragment never triggers an extra lookup.
 
@@ -24,11 +28,9 @@ You can share a direct link to the source or destination sections using the URL 
 
 Shown in the **Stellar transaction** section (`#source-details`):
 
-| Field    | Values / Format                   | Support Interpretation                                                                                   |
-| -------- | --------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `status` | `confirmed`, `pending`, `failed`  | `confirmed`: committed on Stellar Testnet. `failed`: no transfer was dispatched. `pending`: RPC unknown. |
-| `txHash` | 64-character lowercase hex string | Public Stellar transaction hash; links to Stellar Expert (`stellar.expert/explorer/testnet/tx/<hash>`).  |
-| `reason` | Optional diagnostic string        | Shown when the RPC returns a failure or diagnostic reason.                                               |
+- `status` (`confirmed`, `pending`, `failed`): `confirmed` means committed on Stellar Testnet; `failed` means no transfer was dispatched; `pending` means the RPC outcome is unknown.
+- `txHash` (64-character lowercase hex string): public Stellar transaction hash; links to Stellar Expert (`stellar.expert/explorer/testnet/tx/<hash>`).
+- `reason` (optional diagnostic string): shown when the RPC returns a failure or diagnostic reason.
 
 If Stellar RPC is unreachable, the page displays an alert (`Source lookup is unavailable`) and a direct Stellar Expert link so support can inspect the source hash manually.
 
@@ -42,24 +44,20 @@ Shown in the **Proof leg status** panel, **Indexed transfer status** section (`#
 
 Instead of a generic wait state or fabricated progress percentage, the page classifies the missing leg from existing RPC and indexer evidence:
 
-| Kind                                | Meaning                                                                                                             |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `missing-source`                    | Neither Stellar RPC nor the indexer has confirmed source transaction evidence yet.                                  |
-| `missing-destination-record`        | Source is confirmed, but no destination transaction record has been indexed yet (even if a provider ref exists).    |
-| `destination-awaiting-verification` | A destination transaction (or replacement proof revision) was discovered, but matching delivery proof is not ready. |
-| `verified`                          | Both source confirmation and verified destination payment proof are recorded.                                       |
-| `failed`                            | Source transaction failed on Stellar or the transfer failed; no destination proof is expected.                      |
+- `missing-source`: neither Stellar RPC nor the indexer has confirmed source transaction evidence yet.
+- `missing-destination-record`: source is confirmed, but no destination transaction record has been indexed yet (even if a provider reference exists).
+- `destination-awaiting-verification`: a destination transaction (or replacement proof revision) was discovered, but matching delivery proof is not verified yet.
+- `verified`: both source confirmation and verified destination payment proof are recorded.
+- `failed`: source transaction failed on Stellar or the transfer failed; no destination proof is expected.
 
 ### Core Indexed Fields
 
-| Field Group         | Fields                                                                                                                         | Notes for Support                                                                                              |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| **Route & Stage**   | `id`, `route` (`0` CCTP, `1` Axelar ITS, `2` Axelar GMP, `3` Allbridge), `stage`                                               | UI displays `getEvidenceAwareStage`: stays `destination pending` unless destination evidence is verified.      |
-| **Origin**          | `chain`, `txHash`, `block`, `observedAt`, `sender`, `token`, `symbol`, `decimals`                                              | `grossAmount`, `fee`, and `netAmount` are shown in the amounts list. Missing decimals render as `base units`.  |
-| **Destination**     | `chain`, `recipient`, `token`, `representation`, `symbol`, `decimals`, `amount`, `delivered`, `block`, `txHash`, `deliveredAt` | `amount` is labeled `(not verified)` and marked candidate-only until `hasVerifiedDestinationEvidence` passes.  |
-| **Rail (Provider)** | `status`, `railStatus`, `reference`, `attestedAt`, `lastError`                                                                 | Backend diagnostics only. `rail.reference` is shown only if it passes `publicIdentifier` or `publicReference`. |
-| **Proof Revision**  | `status` (`valid`, `reconciled`, `invalidated`), `previousTxHash`, `replacementTxHash`, `reason`                               | When `status === "invalidated"`, the transfer is treated as unverified and candidate-only, not a new transfer. |
-| **Claim**           | `id`, `settled`, `deployment` (`chain`, `router`, `revision`)                                                                  | Claims with mismatched deployments are read-only; unsettled claims still require on-chain verification.        |
+- **Route and stage**: `id`, `route` (`0` CCTP, `1` Axelar ITS, `2` Axelar GMP, `3` Allbridge), `stage`. The UI displays `getEvidenceAwareStage`, which stays `destination pending` unless destination evidence is verified.
+- **Origin**: `chain`, `txHash`, `block`, `observedAt`, `sender`, `token`, `symbol`, `decimals`, `grossAmount`, `fee`, `netAmount`, plus optional `router` and `revision`. Missing decimals render as `base units`.
+- **Destination**: `chain`, `recipient`, `token`, `representation`, `symbol`, `decimals`, `amount`, `delivered`, `block`, `txHash`, `deliveredAt`. `amount` is labeled `(not verified)` and marked candidate-only until `hasVerifiedDestinationEvidence` passes.
+- **Rail (provider diagnostics)**: `status`, `railStatus`, `reference`, `attestedAt`, `lastError`. Backend diagnostics only; `rail.reference` is shown only if it passes `publicIdentifier` or `publicReference`.
+- **Proof revision**: `status` (`valid`, `reconciled`, `invalidated`), `previousTxHash`, `replacementTxHash`, `reason`. When `status === "invalidated"`, the transfer is treated as unverified and candidate-only, not as a second source transfer.
+- **Claim**: `id`, `settled`, optional `deployment` (`chain`, `router`, `revision`). Claims with mismatched deployments are read-only; unsettled claims still require on-chain verification.
 
 ### Live Backend Activity (`subscribeTransferActivity`)
 
@@ -73,28 +71,24 @@ The drawer (**Inspect public proof references**) is closed by default and perfor
 
 ### Always Shown (From the Indexed Record)
 
-| Label                            | Source Field     | Sanitization / Display Rule                                                                                  |
-| -------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------ |
-| `Source transaction`             | `origin.txHash`  | Validated by `publicIdentifier` (64-char hex, optional `0x`); otherwise `Public hash unavailable`.           |
-| `Source block / ledger`          | `origin.block`   | Digits only (`/^[0-9]{1,20}$/`); otherwise `Unavailable`.                                                    |
-| `Provider candidate, unverified` | `rail.reference` | Shown as a public hex identifier or an allowlisted HTTPS explorer URL without query/auth; never credentials. |
+- **Source transaction** (`origin.txHash`): validated by `publicIdentifier` (64-character hex, optional `0x`); otherwise `Public hash unavailable`.
+- **Source block / ledger** (`origin.block`): digits only (`/^[0-9]{1,20}$/`); otherwise `Unavailable`.
+- **Provider candidate, unverified** (`rail.reference`): shown as a public hex identifier or an allowlisted HTTPS explorer URL without query parameters or embedded credentials.
 
 ### Loaded on Expansion (Route `1` / Axelar ITS via `GET /v1/transfers/:id/evidence`)
 
-When expanded for an Axelar ITS transfer (`route === 1`), the client fetches `/v1/transfers/:id/evidence` and projects the response through `parseTransferProof`. Raw provider payloads and `quarantined` entries are discarded and never rendered.
+When expanded for an Axelar ITS transfer (`route === 1`), the client fetches `/v1/transfers/:id/evidence` and projects the response through `parseTransferProof`. Raw provider payloads and `quarantined` entries are discarded and never rendered:
 
-| Drawer Label                         | API Field                              | Validation Rule                                                                        |
-| ------------------------------------ | -------------------------------------- | -------------------------------------------------------------------------------------- |
-| `Message / command`                  | `command.id`                           | 64-char hex identifier (`publicIdentifier`).                                           |
-| `Execution receipt transaction`      | `command.executionTransaction`         | 64-char hex; must match `destinationReceipt.transactionHash` and `destination.txHash`. |
-| `Receipt block number`               | `destinationReceipt.blockNumber`       | Base-10 integer; must match `destination.block`.                                       |
-| `Receipt block hash`                 | `destinationReceipt.blockHash`         | 64-char hex block hash (`publicIdentifier`).                                           |
-| `Token mapping proof block`          | `tokenManagerMapping.proofBlockNumber` | Base-10 integer; `tokenManagerMapping.verified` must be `true`.                        |
-| `Token mapping block hash`           | `tokenManagerMapping.proofBlockHash`   | 64-char hex block hash (`publicIdentifier`).                                           |
-| `Payment token`                      | `tokenPayment.token`                   | EVM address (`0x` + 40 hex); must match `destination.token`.                           |
-| `Payment recipient`                  | `tokenPayment.recipient`               | EVM address (`0x` + 40 hex); must match `destination.recipient`.                       |
-| `Payment amount in token base units` | `tokenPayment.amount`                  | Positive base-10 integer; must match `destination.amount` exactly.                     |
-| `Canonical receipt last rechecked`   | `destinationReceipt.lastRevalidatedAt` | Strict ISO-8601 UTC timestamp (`24` chars) or fallback notice.                         |
+- **Message / command** (`command.id`): 64-character hex identifier (`publicIdentifier`).
+- **Execution receipt transaction** (`command.executionTransaction`): 64-character hex; must match `destinationReceipt.transactionHash` and `destination.txHash`.
+- **Receipt block number** (`destinationReceipt.blockNumber`): base-10 integer; must match `destination.block`.
+- **Receipt block hash** (`destinationReceipt.blockHash`): 64-character hex block hash (`publicIdentifier`).
+- **Token mapping proof block** (`tokenManagerMapping.proofBlockNumber`): base-10 integer; `tokenManagerMapping.verified` must be `true`.
+- **Token mapping block hash** (`tokenManagerMapping.proofBlockHash`): 64-character hex block hash (`publicIdentifier`).
+- **Payment token** (`tokenPayment.token`): EVM address (`0x` + 40 hex); must match `destination.token`.
+- **Payment recipient** (`tokenPayment.recipient`): EVM address (`0x` + 40 hex); must match `destination.recipient`.
+- **Payment amount in token base units** (`tokenPayment.amount`): positive base-10 integer; must match `destination.amount` exactly.
+- **Canonical receipt last rechecked** (`destinationReceipt.lastRevalidatedAt`): strict 24-character ISO-8601 UTC timestamp or fallback notice.
 
 For routes other than `1` (such as CCTP, route `0`), the drawer explicitly states that command and canonical receipt details are unavailable from the indexer for that provider and directs support to the public source and destination explorer links.
 
@@ -108,7 +102,7 @@ All five checks must pass, alongside `evidenceStatus === "canonical"`, `provider
 4. **Token manager scoped to proof block** (`tokenManagerScopedToProofBlock`): The token manager mapping is scoped to the proof block.
 5. **Exact ERC-20 payment matched** (`exactErc20PaymentMatched`): The exact token payment matches the recorded recipient and amount.
 
-If any single check fails, or if any receipt/payment field disagrees with the indexed transfer, `parseTransferProof` keeps `status` as `candidate` and every check displays as `Unverified`.
+If any single check fails, or if any receipt or payment field disagrees with the indexed transfer, `parseTransferProof` keeps `status` as `candidate` and every check displays as `Unverified`.
 
 ---
 
