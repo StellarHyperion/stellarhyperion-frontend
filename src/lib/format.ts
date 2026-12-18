@@ -19,6 +19,21 @@ export function shortenTxHash(hash: string): string {
 }
 
 /**
+ * Returns the block explorer deep link when a non-empty identifier is present,
+ * or null when the optional identifier is absent or blank.
+ */
+export function getOptionalExplorerUrl(
+  chainKey: string,
+  type: "tx" | "address",
+  id: string | null | undefined,
+): string | null {
+  if (typeof id !== "string") return null;
+  const trimmed = id.trim();
+  if (!trimmed) return null;
+  return getExplorerUrl(chainKey, type, trimmed);
+}
+
+/**
  * Returns the block explorer deep link for a transaction hash or account address
  * given the specific network chain key.
  */
