@@ -45,6 +45,7 @@ function TransfersPageContent({ address }: { address?: string | null }) {
   const [search, setSearch] = useState("");
   const [asset, setAsset] = useState("");
   const [deployment, setDeployment] = useState("");
+  const [preset, setPreset] = useState<ActivityFilterPresetKey | "">("");
   const [groupByDay, setGroupByDay] = useState(false);
   const [offset, setOffset] = useState(0);
   const [cursor, setCursor] = useState<string | null>(null);
