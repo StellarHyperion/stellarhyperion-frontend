@@ -46,8 +46,9 @@ export default function WalletPortfolio({
     error: string | null;
     repeatFailure: boolean;
   }>();
-  const activeResponse = response?.account === account ? response : undefined;
-  const pending = activeResponse?.revision !== revision;
+  const activeResponse =
+    response?.account === account && response.revision === revision ? response : undefined;
+  const pending = activeResponse === undefined;
   const data = activeResponse?.data ?? null;
   const error = activeResponse?.error ?? null;
   const repeatFailure = activeResponse?.repeatFailure ?? false;
