@@ -1,0 +1,78 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--edge-color-strong);
+  border-radius: var(--radius-panel, 8px);
+  background: var(--surface-panel);
+  font-size: 0.75rem;
+  color: var(--text-primary);
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.label {
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.value {
+  text-align: end;
+  word-break: break-word;
+  min-width: 0;
+}
+
+/* Status badge */
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.badge[data-kind="connected"] {
+  background: color-mix(in srgb, var(--status-success, #22c55e) 15%, transparent);
+  color: var(--status-success, #22c55e);
+}
+
+.badge[data-kind="connecting"] {
+  background: color-mix(in srgb, var(--status-warn, #f59e0b) 15%, transparent);
+  color: var(--status-warn, #f59e0b);
+}
+
+.badge[data-kind="network-error"] {
+  background: color-mix(in srgb, var(--status-error, #ef4444) 15%, transparent);
+  color: var(--status-error, #ef4444);
+}
+
+.badge[data-kind="read-only"] {
+  background: color-mix(in srgb, var(--text-secondary) 15%, transparent);
+  color: var(--text-secondary);
+}
+
+.badge[data-kind="unavailable"] {
+  background: color-mix(in srgb, var(--status-error, #ef4444) 15%, transparent);
+  color: var(--status-error, #ef4444);
+}
+
+.badge[data-kind="disconnected"] {
+  background: color-mix(in srgb, var(--text-secondary) 15%, transparent);
+  color: var(--text-secondary);
+}
+
+.networkAlert {
+  color: var(--status-error, #ef4444);
+  font-size: 0.7rem;
+  margin: 0;
+}
