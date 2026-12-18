@@ -70,3 +70,57 @@
   margin: 0;
   padding-inline-start: var(--space-5);
 }
+
+.receipt {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.receiptActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.amounts {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.amounts > div {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(0, 2fr);
+  gap: var(--space-2);
+}
+
+.amounts dt {
+  color: var(--text-secondary);
+}
+
+.amounts dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--face-mono);
+  overflow-wrap: anywhere;
+}
+
+@media print {
+  .noPrint,
+  .readAction {
+    display: none !important;
+  }
+
+  .legPanel {
+    padding: var(--space-4);
+    border-radius: 0;
+    animation: none;
+    break-inside: avoid;
+  }
+
+  .amounts {
+    break-inside: avoid;
+  }
+}

@@ -19,7 +19,7 @@ import {
   hasVerifiedDestinationEvidence,
   getEvidenceAwareStage,
 } from "../../../lib/evidence";
-import { deliveryProofState } from "../../../lib/proof-state";
+import { deliveryProofState, describeProofLegStatus } from "../../../lib/proof-state";
 import { EvidenceTimeline } from "../../../components/transfers/EvidenceTimeline";
 import { useVisibilityPoll } from "../../../lib/visibility-poll";
 import { ActivityRequestGuard } from "../../../lib/activity-request";
@@ -136,6 +136,8 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
     0,
   );
 
+  const proofLeg = describeProofLegStatus(record, origin);
+
   return (
     <Column>
       <div className={styles.receipt} data-print-receipt>
@@ -146,7 +148,9 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
           <button
             type="button"
             className={`${styles.readAction} ${styles.noPrint}`}
-            onClick={() => window.print()}
+            onClick={() => {
+              window.print();
+            }}
           >
             Print receipt
           </button>
@@ -155,115 +159,22 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
         <p className="mono" style={{ overflowWrap: "anywhere", userSelect: "text" }}>
           {txHash}
         </p>
-      )}
-      {record && (
-        <section className={styles.legPanel} aria-label="Indexed transfer status">
-          <h2>{getRouteName(record.route)}</h2>
-          <p role="status">Status: {getEvidenceAwareStage(record)}</p>
-          <p role="status">Delivery proof: {deliveryProofState(record, origin)}</p>
-          <section className={styles.activityTransport} aria-label="Live backend activity">
-            <h3>Live backend activity</h3>
+        {(loading || refreshing) && <p role="status">Checking fresh chain and indexer status...</p>}
+        {(!loading || origin !== null || record !== null) && (
+          <section
+            className={styles.legPanel}
+            aria-labelledby="proof-leg-heading"
+            data-proof-leg={proofLeg.kind}
+          >
+            <h2 id="proof-leg-heading">Proof leg status</h2>
             <p role="status">
-              {activityTransport === "live"
-                ? "Connected to the backend activity stream."
-                : activityTransport === "reconnecting"
-                  ? "Stream disconnected. Reconnecting from the last backend cursor."
-                  : activityTransport === "resyncing"
-                    ? "Resynchronizing from the indexed transfer record."
-                    : activityTransport === "polling"
-                      ? "Live stream unavailable. Refreshing indexed activity by polling."
-                      : activityTransport === "complete"
-                        ? "Backend activity stream completed for this delivered transfer."
-                        : activityTransport === "not-found"
-                          ? "The backend no longer has this transfer record."
-                          : "Connecting to the backend activity stream."}
+              <strong>{proofLeg.label}.</strong> {proofLeg.detail}
             </p>
-            <p>
-              Source confirmation and destination delivery are separate. Rail transitions are
-              backend diagnostics; destination delivery appears only with indexed payment proof.
-            </p>
-            {activityError && <p role="status">Stream detail: {activityError}</p>}
-            {railActivity.length > 0 && (
-              <ol aria-label="Backend rail transition history">
-                {railActivity.map((item) => (
-                  <li key={item.historyId}>
-                    <time dateTime={item.observedAt}>
-                      {new Date(item.observedAt).toLocaleString()}
-                    </time>{" "}
-                    {item.oldStatus ?? "unknown"} to {item.newStatus ?? "unknown"}
-                    {item.reason ? ` · ${item.reason}` : ""}
-                    {item.evidenceReference ? ` · Reference ${item.evidenceReference}` : ""}
-                  </li>
-                ))}
-              </ol>
-            )}
           </section>
-          <EvidenceTimeline transfer={record} />
-          <p>
-            Sent from {record.origin.chain} to {record.destination.chain}
-          </p>
-          <p style={{ overflowWrap: "anywhere" }}>
-            Destination token:{" "}
-            {formatTokenIdentity(
-              record.destination.token,
-              record.destination.symbol,
-              record.destination.decimals,
-              record.destination.representation,
-            )}
-          </p>
-          <p>
-            Bridged before relay fees:{" "}
-            {formatTokenAmount(record.origin.netAmount, record.origin.decimals)}{" "}
-            {record.origin.symbol ?? "token"}. Fee:{" "}
-            {formatTokenAmount(record.origin.fee, record.origin.decimals)}{" "}
-            {record.origin.symbol ?? "token"}.
-          </p>
-          {hasVerifiedDestinationEvidence(record) && record.destination.amount && (
-            <p>
-              Actual received:{" "}
-              {formatTokenAmount(record.destination.amount, record.destination.decimals)}{" "}
-              {record.destination.symbol ?? "token"}. The source net and quote minimum are separate
-              values.
-            </p>
-          )}
-          <p style={{ overflowWrap: "anywhere" }}>Recipient: {record.destination.recipient}</p>
-          {record.proofRevision && record.proofRevision.status !== "valid" && (
-            <section aria-label="Proof revision notice">
-              <p role="status">
-                Destination evidence was {record.proofRevision.status}; this is a proof revision,
-                not a second source transfer.
-              </p>
-              {record.proofRevision.previousTxHash && (
-                <a
-                  href={getExplorerUrl(
-                    record.destination.chain,
-                    "tx",
-                    record.proofRevision.previousTxHash,
-                  )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Inspect original destination reference
-                </a>
-              )}
-              {record.proofRevision.replacementTxHash && (
-                <a
-                  href={getExplorerUrl(
-                    record.destination.chain,
-                    "tx",
-                    record.proofRevision.replacementTxHash,
-                  )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Inspect replacement destination reference
-                </a>
-              )}
-              {record.proofRevision.reason && <p>{record.proofRevision.reason}</p>}
-            </section>
-          )}
-          {record.rail?.railStatus && <p>Rail reports: {record.rail.railStatus}</p>}
-          {record.destination.txHash && (
+        )}
+        {error && (
+          <>
+            <p role="alert">Source lookup is unavailable: {error}</p>
             <a
               href={getExplorerUrl("stellar-testnet", "tx", txHash)}
               target="_blank"
@@ -323,6 +234,43 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
             <h2>{getRouteName(record.route)}</h2>
             <p role="status">Status: {getEvidenceAwareStage(record)}</p>
             <p role="status">Delivery proof: {deliveryProofState(record, origin)}</p>
+            <section className={styles.activityTransport} aria-label="Live backend activity">
+              <h3>Live backend activity</h3>
+              <p role="status">
+                {activityTransport === "live"
+                  ? "Connected to the backend activity stream."
+                  : activityTransport === "reconnecting"
+                    ? "Stream disconnected. Reconnecting from the last backend cursor."
+                    : activityTransport === "resyncing"
+                      ? "Resynchronizing from the indexed transfer record."
+                      : activityTransport === "polling"
+                        ? "Live stream unavailable. Refreshing indexed activity by polling."
+                        : activityTransport === "complete"
+                          ? "Backend activity stream completed for this delivered transfer."
+                          : activityTransport === "not-found"
+                            ? "The backend no longer has this transfer record."
+                            : "Connecting to the backend activity stream."}
+              </p>
+              <p>
+                Source confirmation and destination delivery are separate. Rail transitions are
+                backend diagnostics; destination delivery appears only with indexed payment proof.
+              </p>
+              {activityError && <p role="status">Stream detail: {activityError}</p>}
+              {railActivity.length > 0 && (
+                <ol aria-label="Backend rail transition history">
+                  {railActivity.map((item) => (
+                    <li key={item.historyId}>
+                      <time dateTime={item.observedAt}>
+                        {new Date(item.observedAt).toLocaleString()}
+                      </time>{" "}
+                      {item.oldStatus ?? "unknown"} to {item.newStatus ?? "unknown"}
+                      {item.reason ? ` · ${item.reason}` : ""}
+                      {item.evidenceReference ? ` · Reference ${item.evidenceReference}` : ""}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
             <EvidenceTimeline transfer={record} />
             <p>
               Sent from {record.origin.chain} to {record.destination.chain}
@@ -341,21 +289,21 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
                 <dt>Source amount before fee</dt>
                 <dd>
                   {formatTokenAmount(record.origin.grossAmount, record.origin.decimals)}{" "}
-                  {record.origin.symbol?.trim() || "token"}
+                  {record.origin.symbol?.trim() ? record.origin.symbol.trim() : "token"}
                 </dd>
               </div>
               <div>
                 <dt>Source relay fee</dt>
                 <dd>
                   {formatTokenAmount(record.origin.fee, record.origin.decimals)}{" "}
-                  {record.origin.symbol?.trim() || "token"}
+                  {record.origin.symbol?.trim() ? record.origin.symbol.trim() : "token"}
                 </dd>
               </div>
               <div>
                 <dt>Source amount after fee</dt>
                 <dd>
                   {formatTokenAmount(record.origin.netAmount, record.origin.decimals)}{" "}
-                  {record.origin.symbol?.trim() || "token"}
+                  {record.origin.symbol?.trim() ? record.origin.symbol.trim() : "token"}
                 </dd>
               </div>
               <div>
@@ -366,10 +314,10 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
                 </dt>
                 <dd>
                   {record.destination.amount
-                    ? `${formatTokenAmount(record.destination.amount, record.destination.decimals)} ${record.destination.symbol?.trim() || "token"}`
+                    ? `${formatTokenAmount(record.destination.amount, record.destination.decimals)} ${record.destination.symbol?.trim() ? record.destination.symbol.trim() : "token"}`
                     : "Unavailable"}
                   {!hasVerifiedDestinationEvidence(record) && record.destination.amount
-                    ? " — candidate only; matching delivery evidence is not verified"
+                    ? " (candidate only; matching delivery evidence is not verified)"
                     : ""}
                 </dd>
               </div>
