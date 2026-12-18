@@ -1,0 +1,67 @@
+.panel {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--edge-color);
+  border-radius: var(--radius-control);
+  font-size: 0.8125rem;
+  color: var(--text-primary);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2) var(--space-3);
+  align-items: baseline;
+}
+
+.label {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.value {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.badge[data-status="responding"] {
+  background: color-mix(in srgb, var(--state-confirmed) 15%, transparent);
+  color: var(--state-confirmed);
+  border: 1px solid color-mix(in srgb, var(--state-confirmed) 30%, transparent);
+}
+
+.badge[data-status="unresponsive"] {
+  background: color-mix(in srgb, var(--state-failed) 12%, transparent);
+  color: var(--state-failed);
+  border: 1px solid color-mix(in srgb, var(--state-failed) 25%, transparent);
+}
+
+.badge[data-status="disconnected"] {
+  background: color-mix(in srgb, var(--text-secondary) 12%, transparent);
+  color: var(--text-secondary);
+  border: 1px solid color-mix(in srgb, var(--text-secondary) 20%, transparent);
+}
+
+.badge[data-status="unavailable"] {
+  background: color-mix(in srgb, var(--text-secondary) 8%, transparent);
+  color: var(--text-secondary);
+  border: 1px solid color-mix(in srgb, var(--text-secondary) 15%, transparent);
+}
+
+.mismatch {
+  color: var(--state-failed);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+  grid-column: 1 / -1;
+}

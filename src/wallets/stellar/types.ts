@@ -11,6 +11,35 @@ export interface WalletApprovalProvenance {
 
 export type WalletInteractionMode = "connected" | "read-only" | "disconnected";
 
+/**
+ * Describes how much is known about the adapter without issuing a signature request.
+ *
+ * - "unavailable" — no wallet has ever been selected in this session; the extension or popup
+ *   has not been contacted at all.
+ * - "responding" — the adapter answered the most recent non-signing query (address or network).
+ * - "unresponsive" — the adapter was selected but its last non-signing query timed out or
+ *   threw before returning a result.
+ * - "disconnected" — the user (or the app) explicitly disconnected; the session is clean.
+ */
+export type WalletAdapterStatus = "unavailable" | "responding" | "unresponsive" | "disconnected";
+
+/** A read-only snapshot of the wallet connection suitable for a status panel.
+ *  Every field is derived from existing context state; nothing here issues a signature. */
+export interface WalletConnectionStatusSnapshot {
+  /** The human-readable wallet name, or null when no wallet is selected. */
+  walletName: string | null;
+  /** The network passphrase the adapter last reported, or null when unavailable. */
+  reportedNetwork: string | null;
+  /** Whether the adapter is reachable without issuing a signing request. */
+  adapterStatus: WalletAdapterStatus;
+  /** The current interaction mode. */
+  mode: WalletInteractionMode;
+  /** Short address for display, or null. */
+  shortAddress: string | null;
+  /** The network mismatch message when the wallet is on the wrong network, or null. */
+  networkMismatch: string | null;
+}
+
 export interface StellarWalletContextValue {
   address: string | null;
   shortAddress: string | null;
@@ -25,6 +54,10 @@ export interface StellarWalletContextValue {
   reconciliationRequired: boolean;
   error: string | null;
   readOnlyError: string | null;
+  /** Whether the adapter answered the most recent non-signing probe. Never triggers a signature. */
+  adapterStatus: WalletAdapterStatus;
+  /** The network passphrase most recently reported by the adapter, or null when not available. */
+  reportedNetwork: string | null;
   // True only when the wallet is connected and its reported network agrees with Stellar Testnet.
   // If the RPC network and the wallet network disagree, the state must never be ready.
   isReady: boolean;
