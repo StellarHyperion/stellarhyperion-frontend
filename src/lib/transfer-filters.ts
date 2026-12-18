@@ -1,5 +1,6 @@
 import { StrKey } from "@stellar/stellar-sdk";
 import type { FormattedTransfer, TransferFilters } from "../api/backend";
+import { shortenAddress, shortenTxHash } from "./format";
 
 function canonicalIdentity(value: string, kind: "asset" | "deployment"): string | null {
   const identity = value.trim();
@@ -104,4 +105,63 @@ export function transferRowIdentity(transfer: FormattedTransfer): string {
     transfer.origin.txHash,
     transfer.id,
   ]);
+}
+
+export interface DeploymentFilterOption {
+  readonly value: string;
+  readonly label: string;
+  readonly optionLabel: string;
+  readonly router: string | null;
+  readonly revision: string | null;
+}
+
+/**
+ * Collect distinct deployment filter options from observed transfers.
+ * Identical display labels remain distinguishable via canonical router/revision details.
+ */
+export function collectDeploymentOptions(
+  transfers: readonly FormattedTransfer[],
+): DeploymentFilterOption[] {
+  const byValue = new Map<
+    string,
+    { label: string; router: string | null; revision: string | null; shortDetail: string }
+  >();
+
+  for (const transfer of transfers) {
+    const rawRevision = transfer.origin.revision?.trim() ?? "";
+    const rawRouter = transfer.origin.router?.trim() ?? "";
+    const revision = rawRevision ? canonicalIdentity(rawRevision, "deployment") : null;
+    const router = rawRouter ? canonicalIdentity(rawRouter, "deployment") : null;
+    const value = revision ?? router;
+    if (!value || byValue.has(value)) continue;
+
+    const label = transfer.origin.chain;
+    const parts: string[] = [];
+    if (router) parts.push(shortenAddress(router));
+    if (revision) parts.push(shortenTxHash(revision));
+    const shortDetail = parts.length > 0 ? parts.join(" / ") : value;
+
+    byValue.set(value, { label, router, revision, shortDetail });
+  }
+
+  const shortLabels = new Map<string, number>();
+  for (const entry of byValue.values()) {
+    const candidate = `${entry.label} (${entry.shortDetail})`;
+    shortLabels.set(candidate, (shortLabels.get(candidate) ?? 0) + 1);
+  }
+
+  const options: DeploymentFilterOption[] = [];
+  for (const [value, entry] of byValue.entries()) {
+    const candidate = `${entry.label} (${entry.shortDetail})`;
+    const collides = (shortLabels.get(candidate) ?? 0) > 1;
+    const fullDetail = [entry.router, entry.revision].filter(Boolean).join(" / ") || value;
+    options.push({
+      value,
+      label: entry.label,
+      optionLabel: collides ? `${entry.label} (${fullDetail})` : candidate,
+      router: entry.router,
+      revision: entry.revision,
+    });
+  }
+  return options;
 }

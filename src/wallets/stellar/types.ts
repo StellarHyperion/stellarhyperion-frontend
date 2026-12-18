@@ -7,6 +7,8 @@ export interface WalletApprovalProvenance {
   account: string;
   network: string;
   operation: StellarApprovalOperation;
+  /** When the current review was generated. Distinct from the quote provider observation time. */
+  reviewedAt?: string;
 }
 
 export type WalletInteractionMode = "connected" | "read-only" | "disconnected";

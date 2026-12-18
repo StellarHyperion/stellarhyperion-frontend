@@ -41,7 +41,12 @@ export interface SourceAsset {
   metadata?: PublicAssetMetadata;
 }
 export type AssetVerification =
-  "configured" | "wallet-trustline" | "horizon-search" | "horizon-path" | "cached-metadata";
+  | "configured"
+  | "wallet-trustline"
+  | "horizon-search"
+  | "horizon-path"
+  | "cached-metadata"
+  | "local-history";
 export type TrustlineState = "native" | "present" | "not-checked" | "frozen" | "unauthorized";
 export interface TrustlineReservePreview {
   readonly nativeBalance: bigint;
@@ -81,10 +86,14 @@ export function isCanonicalUsdc(asset: SourceAsset): boolean {
 
 export function issuerVerificationLabel(asset: SourceAsset): string {
   if (!asset.issuer) return "Native Stellar asset; no issuer";
+  if (asset.verification === "local-history")
+    return "Previously selected public identity; verify before signing";
   if (asset.verification === "cached-metadata")
     return asset.metadata?.stale
       ? "Cached issuer metadata is stale; verify before signing"
       : "Cached issuer metadata; verify before signing";
+  if (asset.verification === "local-history")
+    return "Identity from local picker history; verify before signing";
   if (asset.verification === "configured") return "Issuer matches the configured testnet asset";
   return "Issuer metadata supplied by Horizon; verify before signing";
 }
@@ -453,6 +462,34 @@ export async function accountAssets(account: string, signal?: AbortSignal): Prom
     };
     stellarAsset(asset);
     return [asset];
+  });
+}
+
+/**
+ * Sort order for the wallet-held asset list in the source asset picker.
+ * - `"default"` preserves the order Horizon returns (the caller's ordering).
+ * - `"alpha"` sorts by token code A to Z; ties break on `id` to keep a canonical identity.
+ * - `"balance"` sorts by spendable balance descending; ties break on `id`.
+ */
+export type WalletAssetSort = "default" | "alpha" | "balance";
+
+/**
+ * Returns a sorted copy of `assets`. Only the wallet-held subset should be passed here; USDC and
+ * XLM pinned entries are handled separately by the caller. Ties always resolve by `asset.id`
+ * ascending so the result is deterministic regardless of the input order.
+ */
+export function sortWalletAssets(assets: SourceAsset[], order: WalletAssetSort): SourceAsset[] {
+  if (order === "default") return [...assets];
+  return [...assets].sort((a, b) => {
+    if (order === "alpha") {
+      const byCode = a.code.localeCompare(b.code, "en", { sensitivity: "base" });
+      return byCode !== 0 ? byCode : a.id.localeCompare(b.id, "en");
+    }
+    // "balance": descending by spendable (available), then by id ascending for ties.
+    const aUnits = a.available !== undefined ? parseUnits(a.available, 7) : 0n;
+    const bUnits = b.available !== undefined ? parseUnits(b.available, 7) : 0n;
+    if (bUnits !== aUnits) return bUnits > aUnits ? 1 : -1;
+    return a.id.localeCompare(b.id, "en");
   });
 }
 

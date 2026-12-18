@@ -10,6 +10,8 @@ export interface ComparableQuote {
   route: number;
   destination: string;
   adapter: string;
+  destinationToken?: string;
+  destinationTokenDecimals?: number;
   requestedAmount: bigint;
   grossAmount: bigint;
   fee: bigint;
@@ -25,6 +27,8 @@ export type QuoteDiffFieldKey =
   | "route"
   | "destination"
   | "adapter"
+  | "destinationToken"
+  | "destinationTokenDecimals"
   | "requestedAmount"
   | "grossAmount"
   | "fee"
@@ -142,6 +146,23 @@ export function compareQuotes(
   configuration("route", "Route", reviewed.route, refreshed.route);
   configuration("destination", "Destination", reviewed.destination, refreshed.destination);
   configuration("adapter", "Lane adapter", reviewed.adapter, refreshed.adapter);
+  if (reviewed.destinationToken !== undefined && refreshed.destinationToken !== undefined)
+    configuration(
+      "destinationToken",
+      "Destination token address",
+      reviewed.destinationToken,
+      refreshed.destinationToken,
+    );
+  if (
+    reviewed.destinationTokenDecimals !== undefined &&
+    refreshed.destinationTokenDecimals !== undefined
+  )
+    configuration(
+      "destinationTokenDecimals",
+      "Destination token precision",
+      reviewed.destinationTokenDecimals,
+      refreshed.destinationTokenDecimals,
+    );
   configuration(
     "requestedAmount",
     "Requested amount",

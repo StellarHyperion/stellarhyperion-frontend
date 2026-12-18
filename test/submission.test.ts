@@ -33,6 +33,7 @@ import {
   parseSendAmount,
   type LiveQuote,
   submitBridgeOut,
+  resolveCheckpointTransaction,
   submitSettleClaim,
   submitOperation,
   simulateOperation,
@@ -44,12 +45,15 @@ import { USDC, XLM } from "../src/contracts/assets";
 import {
   checkpointMatches,
   checkpointNetworkMatches,
+  checkpointRecoveryIssue,
   compareCheckpoints,
   exportCheckpoint,
   importCheckpoint,
   parseCheckpoint,
   saveCheckpoint,
   inspectCheckpointStorage,
+  inspectCheckpointRecord,
+  type TransferCheckpoint,
 } from "../src/contracts/checkpoint";
 import {
   archivedRouterFor,
@@ -317,6 +321,8 @@ describe("Refreshed quote field-level diff", () => {
     route: 1 as 0 | 1,
     destination: "sepolia",
     adapter: "axelar-its",
+    destinationToken: "0x1111111111111111111111111111111111111111",
+    destinationTokenDecimals: 7,
     requestedAmount: 9007199254740993n,
     grossAmount: 9007199254740993n,
     fee: 1_000_000n,
@@ -391,6 +397,29 @@ describe("Refreshed quote field-level diff", () => {
     expect(route?.material).toBe(true);
     expect(diff.fields.some((field) => field.key === "adapter" && field.material)).toBe(true);
     expect(diff.materialWorsening).toBe(true);
+  });
+
+  it("treats same-symbol destination token address and precision changes as material", () => {
+    const differentAddress = compareQuotes(
+      reviewedQuote,
+      refreshedQuote({ destinationToken: "0x2222222222222222222222222222222222222222" }),
+    );
+    expect(differentAddress.fields.find((field) => field.key === "destinationToken")).toMatchObject(
+      {
+        direction: "changed",
+        material: true,
+      },
+    );
+    expect(differentAddress.materialWorsening).toBe(true);
+
+    const differentPrecision = compareQuotes(
+      reviewedQuote,
+      refreshedQuote({ destinationTokenDecimals: 6 }),
+    );
+    expect(
+      differentPrecision.fields.find((field) => field.key === "destinationTokenDecimals"),
+    ).toMatchObject({ direction: "changed", material: true });
+    expect(differentPrecision.materialWorsening).toBe(true);
   });
 
   it("keeps a new ledger informational and reports an unchanged quote as no diff", () => {
@@ -543,6 +572,8 @@ describe("Signed Stellar submission failure boundaries", () => {
       route: 0,
       adapter: TESTNET.router,
       destination: "sepolia",
+      destinationToken: "0x1111111111111111111111111111111111111111",
+      destinationTokenDecimals: 6,
       requestedAmount: 10000000n,
       grossAmount: 9999995n,
       fee: 30005n,
@@ -654,6 +685,8 @@ describe("Signed Stellar submission failure boundaries", () => {
       { destinationAmount: 946998n },
       { adapter: TESTNET.token },
       { destination: "base-sepolia" as const },
+      { destinationToken: "0x2222222222222222222222222222222222222222" },
+      { destinationTokenDecimals: 7 },
       { requestedAmount: 10000001n },
     ])
       expect(() => {
@@ -1578,6 +1611,82 @@ describe("Checkpoint staleness guards", () => {
     expect(other).not.toBeNull();
     if (!other) throw new Error("Expected a valid checkpoint fixture.");
     expect(checkpointNetworkMatches(other)).toBe(false);
+    expect(checkpointRecoveryIssue(other)).toMatch(/router and network deployment/);
+  });
+
+  it("validates deployment, stage, amount and destination before applying recovery state", () => {
+    expect(checkpointRecoveryIssue(checkpoint)).toBeNull();
+    expect(
+      checkpointRecoveryIssue({
+        ...checkpoint,
+        router: TESTNET.token,
+        token: TESTNET.router,
+      }),
+    ).toMatch(/router and network deployment/);
+    expect(
+      checkpointRecoveryIssue({ ...checkpoint, stage: "claim" as TransferCheckpoint["stage"] }),
+    ).toMatch(/stage is invalid/);
+    expect(checkpointRecoveryIssue({ ...checkpoint, destination: "ethereum" as never })).toMatch(
+      /destination is not supported/,
+    );
+    expect(
+      checkpointRecoveryIssue({
+        ...checkpoint,
+        bridgeAmount: "170141183460469231731687303715884105728",
+      }),
+    ).toMatch(/transaction range/);
+    expect(checkpointRecoveryIssue({ ...checkpoint, route: 2 as 0 | 1 })).toMatch(
+      /route is invalid/,
+    );
+  });
+
+  it("keeps invalid checkpoint outcomes unknown without requesting history", async () => {
+    const read = vi.spyOn(globalThis, "fetch");
+    const result = await resolveCheckpointTransaction({
+      ...checkpoint,
+      account: key.publicKey(),
+      bridgeAmount: "170141183460469231731687303715884105728",
+    });
+    expect(result.status).toBe("unknown");
+    expect(result.message).toMatch(/transaction range/);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("preserves valid large amounts exactly and exposes invalid stored records for inspection", () => {
+    const largeAmount = ((1n << 127n) - 1n).toString();
+    const raw = JSON.stringify({
+      ...checkpoint,
+      account: key.publicKey(),
+      bridgeAmount: largeAmount,
+    });
+    const parsed = parseCheckpoint(raw);
+    expect(parsed?.bridgeAmount).toBe(largeAmount);
+    expect(parsed && checkpointRecoveryIssue(parsed)).toBeNull();
+
+    const inspectable = parseCheckpoint(
+      JSON.stringify({
+        ...checkpoint,
+        account: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+        recipient: `0x${"b".repeat(40)}`,
+        txHash: "a".repeat(64),
+        bridgeAmount: "170141183460469231731687303715884105728",
+      }),
+    );
+    expect(inspectable).not.toBeNull();
+    expect(inspectable && checkpointRecoveryIssue(inspectable)).toMatch(/transaction range/);
+
+    const invalidRaw = JSON.stringify({
+      ...checkpoint,
+      account: key.publicKey(),
+      bridgeAmount: "170141183460469231731687303715884105728",
+    });
+    const inspection = inspectCheckpointRecord(invalidRaw);
+    expect(inspection?.fields).toContainEqual({
+      name: "bridgeAmount",
+      value: "170141183460469231731687303715884105728",
+    });
+    expect(inspection?.fields).toContainEqual({ name: "txHash", value: checkpoint.txHash });
+    expect(inspection?.rawPreview).toBe(invalidRaw.slice(0, 512));
   });
 });
 

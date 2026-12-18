@@ -16,6 +16,9 @@
   border-radius: var(--radius-control);
 }
 .row button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   min-width: 0;
   min-height: 44px;
   grid-column: 1;
@@ -26,6 +29,9 @@
   color: var(--text-primary);
   cursor: pointer;
   padding: var(--space-2);
+}
+.providerLogo {
+  flex: 0 0 auto;
 }
 .row button:disabled {
   opacity: 0.5;
@@ -50,6 +56,36 @@
 .row a:focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
+}
+.setupHelpButton {
+  min-height: 44px;
+  padding: var(--space-2) 0;
+  border: 0;
+  background: transparent;
+  color: var(--focus-color);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.setupHelpButton:focus-visible,
+.setupHelpLinks a:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+.setupHelp {
+  padding: var(--space-3);
+  border: 1px solid var(--edge-color);
+  border-radius: var(--radius-control);
+}
+.setupHelpLinks {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding-inline-start: var(--space-4);
+}
+.setupHelpLinks a {
+  color: var(--text-primary);
 }
 .error {
   color: var(--state-failed);

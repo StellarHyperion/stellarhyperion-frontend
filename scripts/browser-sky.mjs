@@ -111,6 +111,52 @@ try {
       await page.close();
     }
   }
+
+  const page = await browser.newPage({ viewport: { width: 1280, height: 920 } });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(origin, { waitUntil: "domcontentloaded" });
+  const bridge = page.getByRole("region", { name: "Bridge assets" });
+  const amount = bridge.getByRole("textbox", { name: "Amount to send" });
+  await amount.fill("1.25");
+  await page.evaluate(() => {
+    window.__bridgeFormBeforeContextLoss = document.querySelector(
+      '[aria-labelledby="bridge-heading"]',
+    );
+  });
+  const canvas = page.locator('canvas[data-ready="true"]');
+  await canvas.waitFor({ timeout: 90_000 });
+  const lost = await canvas.evaluate((element) => {
+    const gl = element.getContext("webgl");
+    const extension = gl?.getExtension("WEBGL_lose_context");
+    if (!extension) return false;
+    extension.loseContext();
+    return true;
+  });
+  assert.equal(lost, true, "The browser must support WEBGL_lose_context");
+  await page.locator('svg[data-sky-fallback="true"]').waitFor();
+  await amount.fill("2.5");
+  assert.equal(await amount.inputValue(), "2.5");
+  assert.equal(
+    await page.evaluate(
+      () =>
+        document.querySelector('[aria-labelledby="bridge-heading"]') ===
+        window.__bridgeFormBeforeContextLoss,
+    ),
+    true,
+    "The bridge form must not remount after decorative context loss",
+  );
+  await page.getByRole("button", { name: "Choose destination network and token" }).click();
+  await page.getByRole("dialog", { name: "Choose a destination" }).waitFor();
+  assert.equal(
+    await page.evaluate(() => document.querySelector('svg[data-sky-fallback="true"]') !== null),
+    true,
+    "The SVG fallback must remain active while bridge controls are used",
+  );
+  await page.keyboard.press("Escape");
+  assert.deepEqual(errors, []);
+  console.log("WebGL context loss: SVG fallback stays active and bridge controls remain mounted.");
+  await page.close();
 } finally {
   await browser.close();
 }

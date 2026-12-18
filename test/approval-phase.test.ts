@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  approvalInputChangeSummary,
+  approvalInputDifferences,
   approvalPhaseMessage,
   shouldAnnounceApprovalPhase,
 } from "../src/components/bridge/ApprovalDetails";
@@ -24,5 +26,24 @@ describe("approval phase announcements", () => {
     const pending = approvalPhaseMessage("pending");
     expect(signing).not.toBe(pending);
     expect(shouldAnnounceApprovalPhase(signing, pending)).toBe(true);
+  });
+});
+
+describe("approval input change summaries", () => {
+  it("orders recipient and amount changes in one clear summary", () => {
+    const differences = approvalInputDifferences(
+      { recipient: "GOLD", amount: "10" },
+      { recipient: "GSILVER", amount: "25" },
+    );
+
+    expect(differences.map((difference) => difference.field)).toEqual(["recipient", "amount"]);
+    expect(
+      approvalInputChangeSummary(
+        { recipient: "GOLD", amount: "10" },
+        { recipient: "GSILVER", amount: "25" },
+      ),
+    ).toBe(
+      "The reviewed transfer inputs changed: Recipient changed from GOLD to GSILVER; Amount changed from 10 to 25. Review the updated details before signing.",
+    );
   });
 });

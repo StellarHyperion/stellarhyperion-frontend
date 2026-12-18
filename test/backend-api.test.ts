@@ -4,12 +4,14 @@ import {
   cursorFreshness,
   fetchIndexerMetrics,
   fetchClaims,
+  fetchTransferById,
   fetchTransferByTx,
   fetchTransfers,
   filterTransfers,
   reconcileTransfers,
   localTransferMatches,
   normalizeTransfersResponse,
+  subscribeTransferActivity,
   type FormattedTransfer,
 } from "../src/api/backend";
 import {
@@ -538,6 +540,205 @@ describe("Real indexer client", () => {
     await fetchTransfers(undefined, { signal: controller.signal });
     const init = fetcher.mock.calls[0]?.[1] as RequestInit | undefined;
     expect(init?.signal).toBeDefined();
+  });
+
+  it("fetches exact transfer IDs without converting large decimal strings to numbers", async () => {
+    const transferId = "9007199254740993";
+    vi.stubEnv("NEXT_PUBLIC_HYPERION_API_URL", "https://transfer-id.example");
+    const payload = { ...record(), id: transferId };
+    const fetcher = vi.fn().mockResolvedValue(Response.json(payload));
+    vi.stubGlobal("fetch", fetcher);
+
+    const result = await fetchTransferById(transferId);
+
+    expect(result?.id).toBe(transferId);
+    expect(result?.origin.grossAmount).toBe("1000000");
+    expect(fetcher.mock.calls[0]?.[0]).toBe(
+      "https://transfer-id.example/v1/transfers/9007199254740993",
+    );
+    await expect(fetchTransferById("01")).rejects.toThrow("invalid transfer identifier");
+  });
+
+  it("consumes deduplicated rail history and closes on the backend complete event", () => {
+    class MockEventSource {
+      static readonly CLOSED = 2;
+      readyState = 0;
+      closed = false;
+      readonly url: string;
+      readonly listeners = new Map<string, ((event: Event) => void)[]>();
+      constructor(url: string) {
+        this.url = url;
+      }
+      addEventListener(type: string, listener: (event: Event) => void) {
+        this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+      }
+      close() {
+        this.closed = true;
+        this.readyState = MockEventSource.CLOSED;
+      }
+      emit(type: string, data?: unknown) {
+        const event = { data: JSON.stringify(data), lastEventId: "opaque-cursor" } as MessageEvent;
+        for (const listener of this.listeners.get(type) ?? []) listener(event);
+      }
+    }
+    const sources: MockEventSource[] = [];
+    const states: string[] = [];
+    const updates: FormattedTransfer[] = [];
+    const transitions: { readonly historyId: string }[] = [];
+    vi.stubEnv("NEXT_PUBLIC_HYPERION_API_URL", "https://stream-events.example");
+    const stop = subscribeTransferActivity(
+      "9007199254740993",
+      {
+        onUpdate: (value) => updates.push(value),
+        onTransition: (value) => transitions.push(value),
+        onTransport: (value) => states.push(value),
+      },
+      {
+        eventSourceFactory: (url) => {
+          const source = new MockEventSource(url);
+          sources.push(source);
+          return source as unknown as EventSource;
+        },
+      },
+    );
+
+    expect(new URL(sources[0]?.url ?? "").pathname).toBe("/v1/transfers/9007199254740993/stream");
+    expect(new URL(sources[0]?.url ?? "").searchParams.get("schemaVersion")).toBe("1.1");
+    const transition = {
+      transferId: "9007199254740993",
+      historyId: "9223372036854775806",
+      oldStatus: "pending",
+      newStatus: "attested",
+      reason: "provider update",
+      railStatus: "attested",
+      evidenceReference: "reference-1",
+      observedAt: "2026-12-01T00:00:00.000Z",
+    };
+    sources[0]?.emit("rail_transition", transition);
+    sources[0]?.emit("rail_transition", transition);
+    sources[0]?.emit("transfer_update", { ...record(), id: "9007199254740993" });
+    const complete = {
+      ...record({}, { delivered: true }),
+      id: "9007199254740993",
+      stage: "delivered",
+    };
+    sources[0]?.emit("complete", complete);
+
+    expect(transitions).toHaveLength(1);
+    expect(transitions[0]?.historyId).toBe("9223372036854775806");
+    expect(updates.map((item) => item.id)).toEqual(["9007199254740993", "9007199254740993"]);
+    expect(states.at(-1)).toBe("complete");
+    expect(sources[0]?.closed).toBe(true);
+    stop();
+  });
+
+  it("resynchronizes an expired cursor from indexed history before opening a fresh stream", async () => {
+    class MockEventSource {
+      static readonly CLOSED = 2;
+      readyState = 0;
+      closed = false;
+      readonly url: string;
+      readonly listeners = new Map<string, ((event: Event) => void)[]>();
+      constructor(url: string) {
+        this.url = url;
+      }
+      addEventListener(type: string, listener: (event: Event) => void) {
+        this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+      }
+      close() {
+        this.closed = true;
+        this.readyState = MockEventSource.CLOSED;
+      }
+      emit(type: string) {
+        for (const listener of this.listeners.get(type) ?? []) listener(new Event(type));
+      }
+    }
+    const transferId = "12345678901234567";
+    const sources: MockEventSource[] = [];
+    const updates: FormattedTransfer[] = [];
+    const states: string[] = [];
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(Response.json({ ...record({}, null), id: transferId }));
+    vi.stubEnv("NEXT_PUBLIC_HYPERION_API_URL", "https://expired-cursor.example");
+    vi.stubGlobal("fetch", fetcher);
+    vi.useFakeTimers();
+    const stop = subscribeTransferActivity(
+      transferId,
+      {
+        onUpdate: (value) => updates.push(value),
+        onTransition: () => undefined,
+        onTransport: (value) => states.push(value),
+      },
+      {
+        eventSourceFactory: (url) => {
+          const source = new MockEventSource(url);
+          sources.push(source);
+          return source as unknown as EventSource;
+        },
+        reconnectDelayMs: () => 10,
+      },
+    );
+    const expired = sources[0];
+    if (!expired) throw new Error("Expected initial EventSource.");
+    expired.readyState = MockEventSource.CLOSED;
+    expired.emit("error");
+    await vi.waitFor(() => {
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    });
+    await vi.advanceTimersByTimeAsync(10);
+
+    expect(fetcher.mock.calls[0]?.[0]).toBe(
+      "https://expired-cursor.example/v1/transfers/12345678901234567",
+    );
+    expect(updates.map((item) => item.id)).toEqual([transferId]);
+    expect(sources).toHaveLength(2);
+    expect(expired.closed).toBe(true);
+    expect(states).toContain("resyncing");
+    expect(states.at(-1)).toBe("connecting");
+    stop();
+    expect(sources[1]?.closed).toBe(true);
+  });
+
+  it("bounds transient EventSource reconnects and hands activity back to polling", () => {
+    class MockEventSource {
+      static readonly CLOSED = 2;
+      readyState = 0;
+      closed = false;
+      readonly listeners = new Map<string, ((event: Event) => void)[]>();
+      constructor(readonly url: string) {}
+      addEventListener(type: string, listener: (event: Event) => void) {
+        this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+      }
+      close() {
+        this.closed = true;
+        this.readyState = MockEventSource.CLOSED;
+      }
+      emit(type: string) {
+        for (const listener of this.listeners.get(type) ?? []) listener(new Event(type));
+      }
+    }
+    const source = new MockEventSource("stream");
+    const states: string[] = [];
+    vi.stubEnv("NEXT_PUBLIC_HYPERION_API_URL", "https://bounded-stream.example");
+    const stop = subscribeTransferActivity(
+      "1",
+      {
+        onUpdate: () => undefined,
+        onTransition: () => undefined,
+        onTransport: (value) => states.push(value),
+      },
+      {
+        maxReconnects: 2,
+        eventSourceFactory: () => source as unknown as EventSource,
+      },
+    );
+    source.emit("error");
+    source.emit("error");
+
+    expect(states.at(-1)).toBe("polling");
+    expect(source.closed).toBe(true);
+    stop();
   });
 });
 

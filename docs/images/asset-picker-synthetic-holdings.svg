@@ -1,41 +1,41 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="820" viewBox="0 0 1200 820" role="img" aria-labelledby="title desc">
 <title id="title">Stellar asset picker with synthetic holdings</title>
 <desc id="desc">Offline illustration of a token picker. It shows two TST assets with different issuer fragments, total balances, held open-offer liabilities, spendable estimates, and XLM with unavailable reserve information.</desc>
-<rect width="1200" height="820" fill="#101722"/>
-<rect x="30" y="25" width="1140" height="770" rx="28" fill="#182331" stroke="#425267" stroke-width="2"/>
-<text x="78" y="92" fill="#f3f6fb" font-family="Arial,sans-serif" font-size="30" font-weight="700">Choose a token</text>
-<text x="78" y="128" fill="#9fb0c4" font-family="Arial,sans-serif" font-size="17">STELLAR TESTNET · SYNTHETIC OFFLINE EXAMPLE</text>
-<rect x="78" y="160" width="1044" height="58" rx="14" fill="#101a27" stroke="#425267"/>
-<text x="105" y="197" fill="#91a2b7" font-family="Arial,sans-serif" font-size="18">Search token code or issuer address</text>
-<text x="78" y="260" fill="#c5d1df" font-family="Arial,sans-serif" font-size="17">Asset</text>
-<text x="440" y="260" fill="#c5d1df" font-family="Arial,sans-serif" font-size="17">Issuer / identity</text>
-<text x="800" y="260" fill="#c5d1df" font-family="Arial,sans-serif" font-size="17">Picker row amount</text>
-<rect x="78" y="282" width="1044" height="132" rx="18" fill="#202f40" stroke="#6b829b"/>
-<circle cx="123" cy="332" r="24" fill="#496f93"/><text x="123" y="340" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="17" font-weight="700">T</text>
-<text x="165" y="328" fill="#fff" font-family="Arial,sans-serif" font-size="24" font-weight="700">TST</text>
-<text x="165" y="360" fill="#aebed0" font-family="Arial,sans-serif" font-size="15">Test asset · selected</text>
-<text x="440" y="330" fill="#e4ebf3" font-family="monospace" font-size="18">GABCD...4K2Q</text>
-<text x="440" y="360" fill="#9fb0c4" font-family="Arial,sans-serif" font-size="14">Issuer A · distinct asset identity</text>
-<text x="800" y="329" fill="#fff" font-family="Arial,sans-serif" font-size="23" font-weight="700">8.2500000</text>
-<text x="800" y="359" fill="#aebed0" font-family="Arial,sans-serif" font-size="14">Spendable estimate</text>
-<path d="M165 385H1080" stroke="#40546a"/>
-<text x="165" y="404" fill="#9fb0c4" font-family="Arial,sans-serif" font-size="13">Total 10.0000000 TST · Held in open offers 1.7500000 TST</text>
-<rect x="78" y="430" width="1044" height="120" rx="18" fill="#202f40" stroke="#40546a"/>
-<circle cx="123" cy="480" r="24" fill="#496f93"/><text x="123" y="488" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="17" font-weight="700">T</text>
-<text x="165" y="476" fill="#fff" font-family="Arial,sans-serif" font-size="24" font-weight="700">TST</text>
-<text x="165" y="508" fill="#aebed0" font-family="Arial,sans-serif" font-size="15">Same code · different issuer</text>
-<text x="440" y="478" fill="#e4ebf3" font-family="monospace" font-size="18">GXYZ9...8MPL</text>
-<text x="440" y="508" fill="#9fb0c4" font-family="Arial,sans-serif" font-size="14">Issuer B · not the same asset as above</text>
-<text x="800" y="478" fill="#fff" font-family="Arial,sans-serif" font-size="23" font-weight="700">4.0000000</text>
-<text x="800" y="508" fill="#aebed0" font-family="Arial,sans-serif" font-size="14">Total balance</text>
-<rect x="78" y="566" width="1044" height="116" rx="18" fill="#202f40" stroke="#40546a"/>
-<circle cx="123" cy="614" r="24" fill="#7b653e"/><text x="123" y="622" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="17" font-weight="700">S</text>
-<text x="165" y="610" fill="#fff" font-family="Arial,sans-serif" font-size="24" font-weight="700">XLM</text>
-<text x="165" y="642" fill="#aebed0" font-family="Arial,sans-serif" font-size="15">Native Stellar Lumens · no issuer</text>
-<text x="440" y="612" fill="#e4ebf3" font-family="Arial,sans-serif" font-size="18">Native asset</text>
-<text x="440" y="642" fill="#9fb0c4" font-family="Arial,sans-serif" font-size="14">Reserve metadata not available</text>
-<text x="800" y="610" fill="#ffd38b" font-family="Arial,sans-serif" font-size="20" font-weight="700">Unavailable</text>
-<text x="800" y="642" fill="#aebed0" font-family="Arial,sans-serif" font-size="14">Do not assume total balance is spendable</text>
-<rect x="78" y="710" width="1044" height="48" rx="12" fill="#273b50"/>
-<text x="102" y="740" fill="#d5e1ee" font-family="Arial,sans-serif" font-size="16">Always verify the full issuer. A matching ticker does not make two assets identical.</text>
+<rect width="1200" height="820" fill="rgb(16,23,34)"/>
+<rect x="30" y="25" width="1140" height="770" rx="28" fill="rgb(24,35,49)" stroke="rgb(66,82,103)" stroke-width="2"/>
+<text x="78" y="92" fill="rgb(243,246,251)" font-family="Arial,sans-serif" font-size="30" font-weight="700">Choose a token</text>
+<text x="78" y="128" fill="rgb(159,176,196)" font-family="Arial,sans-serif" font-size="17">STELLAR TESTNET · SYNTHETIC OFFLINE EXAMPLE</text>
+<rect x="78" y="160" width="1044" height="58" rx="14" fill="rgb(16,26,39)" stroke="rgb(66,82,103)"/>
+<text x="105" y="197" fill="rgb(145,162,183)" font-family="Arial,sans-serif" font-size="18">Search token code or issuer address</text>
+<text x="78" y="260" fill="rgb(197,209,223)" font-family="Arial,sans-serif" font-size="17">Asset</text>
+<text x="440" y="260" fill="rgb(197,209,223)" font-family="Arial,sans-serif" font-size="17">Issuer / identity</text>
+<text x="800" y="260" fill="rgb(197,209,223)" font-family="Arial,sans-serif" font-size="17">Picker row amount</text>
+<rect x="78" y="282" width="1044" height="132" rx="18" fill="rgb(32,47,64)" stroke="rgb(107,130,155)"/>
+<circle cx="123" cy="332" r="24" fill="rgb(73,111,147)"/><text x="123" y="340" text-anchor="middle" fill="rgb(255,255,255)" font-family="Arial,sans-serif" font-size="17" font-weight="700">T</text>
+<text x="165" y="328" fill="rgb(255,255,255)" font-family="Arial,sans-serif" font-size="24" font-weight="700">TST</text>
+<text x="165" y="360" fill="rgb(174,190,208)" font-family="Arial,sans-serif" font-size="15">Test asset · selected</text>
+<text x="440" y="330" fill="rgb(228,235,243)" font-family="monospace" font-size="18">GABCD...4K2Q</text>
+<text x="440" y="360" fill="rgb(159,176,196)" font-family="Arial,sans-serif" font-size="14">Issuer A · distinct asset identity</text>
+<text x="800" y="329" fill="rgb(255,255,255)" font-family="Arial,sans-serif" font-size="23" font-weight="700">8.2500000</text>
+<text x="800" y="359" fill="rgb(174,190,208)" font-family="Arial,sans-serif" font-size="14">Spendable estimate</text>
+<path d="M165 385H1080" stroke="rgb(64,84,106)"/>
+<text x="165" y="404" fill="rgb(159,176,196)" font-family="Arial,sans-serif" font-size="13">Total 10.0000000 TST · Held in open offers 1.7500000 TST</text>
+<rect x="78" y="430" width="1044" height="120" rx="18" fill="rgb(32,47,64)" stroke="rgb(64,84,106)"/>
+<circle cx="123" cy="480" r="24" fill="rgb(73,111,147)"/><text x="123" y="488" text-anchor="middle" fill="rgb(255,255,255)" font-family="Arial,sans-serif" font-size="17" font-weight="700">T</text>
+<text x="165" y="476" fill="rgb(255,255,255)" font-family="Arial,sans-serif" font-size="24" font-weight="700">TST</text>
+<text x="165" y="508" fill="rgb(174,190,208)" font-family="Arial,sans-serif" font-size="15">Same code · different issuer</text>
+<text x="440" y="478" fill="rgb(228,235,243)" font-family="monospace" font-size="18">GXYZ9...8MPL</text>
+<text x="440" y="508" fill="rgb(159,176,196)" font-family="Arial,sans-serif" font-size="14">Issuer B · not the same asset as above</text>
+<text x="800" y="478" fill="rgb(255,255,255)" font-family="Arial,sans-serif" font-size="23" font-weight="700">4.0000000</text>
+<text x="800" y="508" fill="rgb(174,190,208)" font-family="Arial,sans-serif" font-size="14">Total balance</text>
+<rect x="78" y="566" width="1044" height="116" rx="18" fill="rgb(32,47,64)" stroke="rgb(64,84,106)"/>
+<circle cx="123" cy="614" r="24" fill="rgb(123,101,62)"/><text x="123" y="622" text-anchor="middle" fill="rgb(255,255,255)" font-family="Arial,sans-serif" font-size="17" font-weight="700">S</text>
+<text x="165" y="610" fill="rgb(255,255,255)" font-family="Arial,sans-serif" font-size="24" font-weight="700">XLM</text>
+<text x="165" y="642" fill="rgb(174,190,208)" font-family="Arial,sans-serif" font-size="15">Native Stellar Lumens · no issuer</text>
+<text x="440" y="612" fill="rgb(228,235,243)" font-family="Arial,sans-serif" font-size="18">Native asset</text>
+<text x="440" y="642" fill="rgb(159,176,196)" font-family="Arial,sans-serif" font-size="14">Reserve metadata not available</text>
+<text x="800" y="610" fill="rgb(255,211,139)" font-family="Arial,sans-serif" font-size="20" font-weight="700">Unavailable</text>
+<text x="800" y="642" fill="rgb(174,190,208)" font-family="Arial,sans-serif" font-size="14">Do not assume total balance is spendable</text>
+<rect x="78" y="710" width="1044" height="48" rx="12" fill="rgb(39,59,80)"/>
+<text x="102" y="740" fill="rgb(213,225,238)" font-family="Arial,sans-serif" font-size="16">Always verify the full issuer. A matching ticker does not make two assets identical.</text>
 </svg>

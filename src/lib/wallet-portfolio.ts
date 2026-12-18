@@ -15,6 +15,7 @@ export interface WalletPortfolioData {
   readonly holdings: readonly PortfolioAsset[];
   readonly valuedTotal: bigint;
   readonly unpriced: number;
+  readonly refreshedAt: number;
 }
 
 export async function estimatePortfolio(
@@ -22,6 +23,7 @@ export async function estimatePortfolio(
   canonicalId: string,
   estimate: (asset: SourceAsset, balance: bigint) => Promise<bigint>,
   signal: AbortSignal,
+  now: () => number = Date.now,
 ): Promise<WalletPortfolioData> {
   const holdings: { asset: SourceAsset; balance: bigint; value: bigint | null }[] = [];
   const seen = new Set<string>();
@@ -67,6 +69,7 @@ export async function estimatePortfolio(
     holdings,
     valuedTotal: holdings.reduce((total, holding) => total + (holding.value ?? 0n), 0n),
     unpriced: holdings.filter((holding) => holding.value === null).length,
+    refreshedAt: now(),
   };
 }
 

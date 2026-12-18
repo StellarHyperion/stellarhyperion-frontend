@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { mountSkyFallback } from "./sky-fallback";
 import styles from "./SkyScene.module.css";
 
 export function SkyScene() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const fallback = useRef<SVGSVGElement>(null);
+  const [paused, setPaused] = useState(false);
 
   useEffect(() => {
+    if (paused) return;
     const element = canvas.current;
     const overlay = fallback.current;
     const stage = element?.parentElement?.parentElement;
@@ -78,12 +80,21 @@ export function SkyScene() {
       stopWebGl?.();
       stopFallback?.();
     };
-  }, []);
+  }, [paused]);
 
   return (
-    <div className={styles.scene} aria-hidden="true">
-      <canvas ref={canvas} className={styles.canvas} />
-      <svg ref={fallback} className={styles.fallback} focusable="false" />
-    </div>
+    <>
+      <div className={styles.scene} aria-hidden="true">
+        <canvas ref={canvas} className={styles.canvas} />
+        <svg ref={fallback} className={styles.fallback} focusable="false" />
+      </div>
+      <button
+        className={styles.control}
+        type="button"
+        onClick={() => setPaused((current) => !current)}
+      >
+        {paused ? "Resume sky" : "Pause sky"}
+      </button>
+    </>
   );
 }
