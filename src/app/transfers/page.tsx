@@ -14,6 +14,7 @@ import { TransferList } from "../../components/transfers";
 import { errorMessage } from "../../contracts";
 import { useVisibilityPoll } from "../../lib/visibility-poll";
 import { ActivityRequestGuard } from "../../lib/activity-request";
+import { summarizeActivityTimeWindow, type ActivityTimeMode } from "../../lib/activity-time";
 import { resolveActivityView } from "../../lib/activity-view";
 import { useStellarWallet } from "../../wallets";
 import styles from "./page.module.css";
@@ -47,6 +48,7 @@ function TransfersPageContent({ address }: { address?: string | null }) {
   const [deployment, setDeployment] = useState("");
   const [preset, setPreset] = useState<ActivityFilterPresetKey | "">("");
   const [groupByDay, setGroupByDay] = useState(false);
+  const [timeMode, setTimeMode] = useState<ActivityTimeMode>("local");
   const [offset, setOffset] = useState(0);
   const [cursor, setCursor] = useState<string | null>(null);
   const [cursorHistory, setCursorHistory] = useState<(string | null)[]>([]);
@@ -79,6 +81,7 @@ function TransfersPageContent({ address }: { address?: string | null }) {
     validated.filters.deployment,
     activePreset?.key,
   ].some(Boolean);
+  const filterTimeWindow = filtersActive ? summarizeActivityTimeWindow(transfers, timeMode) : null;
   const error = current?.error ?? null;
   const requestGuard = useRef(new ActivityRequestGuard());
   useEffect(() => {
@@ -424,18 +427,54 @@ function TransfersPageContent({ address }: { address?: string | null }) {
       {refreshing && transfers.length > 0 && (
         <p role="status">Refreshing indexed history before changing pages...</p>
       )}
-      <label className={styles.groupToggle}>
-        <input
-          type="checkbox"
-          checked={groupByDay}
-          onChange={(event) => {
-            setGroupByDay(event.target.checked);
-          }}
-        />
-        <span>Group by observed day</span>
-      </label>
+      {filtersActive && view.kind === "content" && filterTimeWindow && (
+        <p className={styles.claimNote} data-filter-summary="time-window">
+          Filter summary ({timeMode === "utc" ? "UTC" : "Local"}): {transfers.length}{" "}
+          {transfers.length === 1 ? "transfer" : "transfers"} observed {filterTimeWindow}.
+        </p>
+      )}
+      <div className={styles.viewControls}>
+        <label className={styles.groupToggle}>
+          <input
+            type="checkbox"
+            checked={groupByDay}
+            onChange={(event) => {
+              setGroupByDay(event.target.checked);
+            }}
+          />
+          <span>Group by observed day</span>
+        </label>
+        <div className={styles.timeModeToggle} role="group" aria-label="Timestamp display mode">
+          <span className={styles.timeModeLabel}>Timestamps</span>
+          <button
+            type="button"
+            className={styles.readAction}
+            aria-pressed={timeMode === "local"}
+            onClick={() => {
+              setTimeMode("local");
+            }}
+          >
+            Local
+          </button>
+          <button
+            type="button"
+            className={styles.readAction}
+            aria-pressed={timeMode === "utc"}
+            onClick={() => {
+              setTimeMode("utc");
+            }}
+          >
+            UTC
+          </button>
+        </div>
+      </div>
       {view.kind === "content" && (
-        <TransferList transfers={transfers} filters={validated.filters} groupByDay={groupByDay} />
+        <TransferList
+          transfers={transfers}
+          filters={validated.filters}
+          groupByDay={groupByDay}
+          timeMode={timeMode}
+        />
       )}
       <div className={styles.filterControls}>
         <button

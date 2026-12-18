@@ -1,11 +1,13 @@
 import { type ReactElement } from "react";
 import type { FormattedTransfer } from "../../api";
+import { formatActivityTimestamp, type ActivityTimeMode } from "../../lib/activity-time";
 import { getEvidenceTimeline, type EvidenceStage } from "../../lib/evidence";
 import { EvidenceProofDrawer } from "./EvidenceProofDrawer";
 import styles from "./EvidenceTimeline.module.css";
 
 interface EvidenceTimelineProps {
   readonly transfer: FormattedTransfer;
+  readonly timeMode?: ActivityTimeMode;
 }
 
 function evidenceLink(stage: EvidenceStage): string {
@@ -21,7 +23,10 @@ function formatObservedAt(value: string | null | undefined): string | null {
   return date.toISOString();
 }
 
-export function EvidenceTimeline({ transfer }: EvidenceTimelineProps): ReactElement {
+export function EvidenceTimeline({
+  transfer,
+  timeMode = "utc",
+}: EvidenceTimelineProps): ReactElement {
   return (
     <section aria-label="Source and destination evidence" className={styles.timelineSection}>
       <h3 className={styles.title}>Evidence timeline</h3>
@@ -53,9 +58,11 @@ export function EvidenceTimeline({ transfer }: EvidenceTimelineProps): ReactElem
                     </>
                   )}
                   <p>
-                    Observed at (UTC):{" "}
+                    Observed at ({timeMode === "utc" ? "UTC" : "Local"}):{" "}
                     {observedAt ? (
-                      <time dateTime={observedAt}>{observedAt}</time>
+                      <time dateTime={observedAt}>
+                        {formatActivityTimestamp(observedAt, timeMode)}
+                      </time>
                     ) : (
                       "Timestamp unavailable."
                     )}
