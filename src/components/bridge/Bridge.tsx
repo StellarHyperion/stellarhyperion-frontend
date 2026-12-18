@@ -1924,7 +1924,7 @@ export function Bridge() {
     };
   }, [wallet.address, result, refresh]);
   useEffect(() => {
-    if (!runtimeReady || !amountValidation.valid || !lane?.available || locked) return;
+    if (!runtimeReady || !amountValidation.valid || !lane?.available || locked || reviewing) return;
     const generation = quoteGeneration.current.next();
     let active = true;
     const timer = setTimeout(() => {
@@ -1959,6 +1959,7 @@ export function Bridge() {
     amountValidation.valid,
     lane,
     locked,
+    reviewing,
     destination,
     activeSource,
     amount,
@@ -2963,6 +2964,7 @@ export function Bridge() {
           onClose={() => {
             setReviewing(false);
             setReviewed(null);
+            invalidateQuote();
           }}
           footer={
             <>
@@ -2973,6 +2975,7 @@ export function Bridge() {
                 onClick={() => {
                   setReviewing(false);
                   setReviewed(null);
+                  invalidateQuote();
                 }}
               >
                 Cancel
