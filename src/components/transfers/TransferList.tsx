@@ -10,7 +10,7 @@ import { getRouteName, type FormattedTransfer, type TransferLifecycleStage } fro
 import {
   formatTokenAmount,
   formatTokenIdentity,
-  getExplorerUrl,
+  getOptionalExplorerUrl,
   shortenAddress,
   shortenTxHash,
 } from "../../lib/format";
@@ -72,32 +72,51 @@ function TransferCard({
           <span className={styles.legLabel}>origin</span>
           <span className={styles.chainName}>{t.origin.chain}</span>
           <span className={styles.addressMono}>
-            <span>from {shortenAddress(t.origin.sender)}</span>
-            <a
-              href={getExplorerUrl(t.origin.chain, "address", t.origin.sender)}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`View sender address ${t.origin.sender} on ${t.origin.chain} explorer`}
-              className={styles.explorerLink}
-              onClick={(e) => {
-                e.stopPropagation();
-              }}
-            >
-              <ExternalLink size={12} aria-hidden="true" />
-            </a>
-            <span>(tx: {shortenTxHash(t.origin.txHash)})</span>
-            <a
-              href={getExplorerUrl(t.origin.chain, "tx", t.origin.txHash)}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`View origin transaction ${t.origin.txHash} on ${t.origin.chain} explorer`}
-              className={styles.explorerLink}
-              onClick={(e) => {
-                e.stopPropagation();
-              }}
-            >
-              <ExternalLink size={12} aria-hidden="true" />
-            </a>
+            {(() => {
+              const sender = t.origin.sender.trim();
+              const senderUrl = getOptionalExplorerUrl(t.origin.chain, "address", sender);
+              return (
+                <>
+                  <span>from {sender ? shortenAddress(sender) : "unavailable"}</span>
+                  {senderUrl && (
+                    <a
+                      href={senderUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`View sender address ${sender} on ${t.origin.chain} explorer`}
+                      className={styles.explorerLink}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                      }}
+                    >
+                      <ExternalLink size={12} aria-hidden="true" />
+                    </a>
+                  )}
+                </>
+              );
+            })()}
+            {(() => {
+              const originTx = t.origin.txHash.trim();
+              const originTxUrl = getOptionalExplorerUrl(t.origin.chain, "tx", originTx);
+              if (!originTxUrl) return null;
+              return (
+                <>
+                  <span>(tx: {shortenTxHash(originTx)})</span>
+                  <a
+                    href={originTxUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`View origin transaction ${originTx} on ${t.origin.chain} explorer`}
+                    className={styles.explorerLink}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                    }}
+                  >
+                    <ExternalLink size={12} aria-hidden="true" />
+                  </a>
+                </>
+              );
+            })()}
           </span>
         </div>
 
@@ -122,36 +141,55 @@ function TransferCard({
             )}
           </span>
           <span className={styles.addressMono}>
-            <span>to {shortenAddress(t.destination.recipient)}</span>
-            <a
-              href={getExplorerUrl(t.destination.chain, "address", t.destination.recipient)}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`View recipient address ${t.destination.recipient} on ${t.destination.chain} explorer`}
-              className={styles.explorerLink}
-              onClick={(e) => {
-                e.stopPropagation();
-              }}
-            >
-              <ExternalLink size={12} aria-hidden="true" />
-            </a>
-            {t.destination.txHash && (
-              <>
-                <span>(tx: {shortenTxHash(t.destination.txHash)})</span>
-                <a
-                  href={getExplorerUrl(t.destination.chain, "tx", t.destination.txHash)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`${destinationTransactionLinkLabel(t)} ${t.destination.txHash} on ${t.destination.chain} explorer`}
-                  className={styles.explorerLink}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                  }}
-                >
-                  <ExternalLink size={12} aria-hidden="true" />
-                </a>
-              </>
-            )}
+            {(() => {
+              const recipient = t.destination.recipient.trim();
+              const recipientUrl = getOptionalExplorerUrl(
+                t.destination.chain,
+                "address",
+                recipient,
+              );
+              return (
+                <>
+                  <span>to {recipient ? shortenAddress(recipient) : "unavailable"}</span>
+                  {recipientUrl && (
+                    <a
+                      href={recipientUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`View recipient address ${recipient} on ${t.destination.chain} explorer`}
+                      className={styles.explorerLink}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                      }}
+                    >
+                      <ExternalLink size={12} aria-hidden="true" />
+                    </a>
+                  )}
+                </>
+              );
+            })()}
+            {(() => {
+              const destTx = t.destination.txHash?.trim() ?? "";
+              const destTxUrl = getOptionalExplorerUrl(t.destination.chain, "tx", destTx);
+              if (!destTxUrl) return null;
+              return (
+                <>
+                  <span>(tx: {shortenTxHash(destTx)})</span>
+                  <a
+                    href={destTxUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${destinationTransactionLinkLabel(t)} ${destTx} on ${t.destination.chain} explorer`}
+                    className={styles.explorerLink}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                    }}
+                  >
+                    <ExternalLink size={12} aria-hidden="true" />
+                  </a>
+                </>
+              );
+            })()}
           </span>
         </div>
       </div>

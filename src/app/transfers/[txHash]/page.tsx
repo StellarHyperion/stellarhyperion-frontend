@@ -13,7 +13,12 @@ import {
 } from "../../../api";
 import { readTransaction, errorMessage, type TransactionResult } from "../../../contracts";
 import { STELLAR_DEPLOYMENT } from "../../../config/testnet";
-import { formatTokenAmount, formatTokenIdentity, getExplorerUrl } from "../../../lib/format";
+import {
+  formatTokenAmount,
+  formatTokenIdentity,
+  getExplorerUrl,
+  getOptionalExplorerUrl,
+} from "../../../lib/format";
 import {
   destinationTransactionLinkLabel,
   hasVerifiedDestinationEvidence,
@@ -488,63 +493,74 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
               Source net amount and quote minimum are separate values. Destination amounts are only
               confirmed when matching delivery evidence is verified.
             </p>
-            <p style={{ overflowWrap: "anywhere" }}>Recipient: {record.destination.recipient}</p>
+            <p style={{ overflowWrap: "anywhere" }}>
+              Recipient:{" "}
+              {record.destination.recipient.trim()
+                ? record.destination.recipient.trim()
+                : "Unavailable"}
+            </p>
             {record.proofRevision && record.proofRevision.status !== "valid" && (
               <section aria-label="Proof revision notice">
                 <p role="status">
                   Destination evidence was {record.proofRevision.status}; this is a proof revision,
                   not a second source transfer.
                 </p>
-                {record.proofRevision.previousTxHash && (
-                  <a
-                    href={getExplorerUrl(
-                      record.destination.chain,
-                      "tx",
-                      record.proofRevision.previousTxHash,
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Inspect candidate original destination reference (not verified)
-                  </a>
-                )}
-                {record.proofRevision.replacementTxHash && (
-                  <a
-                    href={getExplorerUrl(
-                      record.destination.chain,
-                      "tx",
-                      record.proofRevision.replacementTxHash,
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Inspect candidate replacement destination reference (not verified)
-                  </a>
-                )}
+                {(() => {
+                  const previousUrl = getOptionalExplorerUrl(
+                    record.destination.chain,
+                    "tx",
+                    record.proofRevision.previousTxHash,
+                  );
+                  return previousUrl ? (
+                    <a href={previousUrl} target="_blank" rel="noopener noreferrer">
+                      Inspect candidate original destination reference (not verified)
+                    </a>
+                  ) : null;
+                })()}
+                {(() => {
+                  const replacementUrl = getOptionalExplorerUrl(
+                    record.destination.chain,
+                    "tx",
+                    record.proofRevision.replacementTxHash,
+                  );
+                  return replacementUrl ? (
+                    <a href={replacementUrl} target="_blank" rel="noopener noreferrer">
+                      Inspect candidate replacement destination reference (not verified)
+                    </a>
+                  ) : null;
+                })()}
                 {record.proofRevision.reason && <p>{record.proofRevision.reason}</p>}
               </section>
             )}
             {record.rail?.railStatus && <p>Rail reports: {record.rail.railStatus}</p>}
-            {record.destination.txHash && (
-              <>
-                {!hasVerifiedDestinationEvidence(record) && (
-                  <p>
-                    Candidate destination reference only. Matching delivery evidence is not
-                    verified.
-                  </p>
-                )}
-                <a
-                  href={getExplorerUrl(record.destination.chain, "tx", record.destination.txHash)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-evidence-link={
-                    hasVerifiedDestinationEvidence(record) ? "verified" : "candidate"
-                  }
-                >
-                  {destinationTransactionLinkLabel(record)}
-                </a>
-              </>
-            )}
+            {(() => {
+              const destinationTxUrl = getOptionalExplorerUrl(
+                record.destination.chain,
+                "tx",
+                record.destination.txHash,
+              );
+              if (!destinationTxUrl) return null;
+              return (
+                <>
+                  {!hasVerifiedDestinationEvidence(record) && (
+                    <p>
+                      Candidate destination reference only. Matching delivery evidence is not
+                      verified.
+                    </p>
+                  )}
+                  <a
+                    href={destinationTxUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-evidence-link={
+                      hasVerifiedDestinationEvidence(record) ? "verified" : "candidate"
+                    }
+                  >
+                    {destinationTransactionLinkLabel(record)}
+                  </a>
+                </>
+              );
+            })()}
             {record.claim ? (
               <div aria-label="Claim recovery">
                 <p>

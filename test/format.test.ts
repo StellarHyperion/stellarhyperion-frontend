@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { getExplorerUrl, shortenAddress, shortenTxHash } from "../src/lib/format";
+import {
+  getExplorerUrl,
+  getOptionalExplorerUrl,
+  shortenAddress,
+  shortenTxHash,
+} from "../src/lib/format";
 
 describe("Block Explorer Deep Links & Address Formatting", () => {
   it("resolves Stellar testnet transaction and account deep links", () => {
@@ -81,5 +86,17 @@ describe("Block Explorer Deep Links & Address Formatting", () => {
       shortenTxHash("0x4a8f9b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f90"),
     ).toBe("0x4a8f9b1c...6d7e8f90");
     expect(shortenTxHash("short-hash")).toBe("short-hash");
+  });
+
+  it("returns null from getOptionalExplorerUrl when optional identifiers are absent or blank", () => {
+    expect(getOptionalExplorerUrl("sepolia", "tx", null)).toBeNull();
+    expect(getOptionalExplorerUrl("sepolia", "tx", undefined)).toBeNull();
+    expect(getOptionalExplorerUrl("sepolia", "tx", "")).toBeNull();
+    expect(getOptionalExplorerUrl("sepolia", "tx", "   ")).toBeNull();
+    expect(getOptionalExplorerUrl("stellar-testnet", "address", "")).toBeNull();
+    expect(getOptionalExplorerUrl("stellar-testnet", "address", "  ")).toBeNull();
+    expect(getOptionalExplorerUrl("sepolia", "tx", " 0xabc ")).toBe(
+      "https://sepolia.etherscan.io/tx/0xabc",
+    );
   });
 });
