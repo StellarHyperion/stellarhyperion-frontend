@@ -31,6 +31,11 @@ import { useVisibilityPoll } from "../../../lib/visibility-poll";
 import { ActivityRequestGuard } from "../../../lib/activity-request";
 import { readTransfersReturnHref } from "../../../lib/transfer-filters";
 import {
+  browserTitle,
+  TRANSFER_DETAIL_MISSING_TITLE,
+  transferDetailTitle,
+} from "../../../lib/transfer-detail-title";
+import {
   buildTransferSectionUrl,
   DESTINATION_DETAILS_SECTION_ID,
   parseTransferSectionFragment,
@@ -42,7 +47,11 @@ export default function TransferDetailPage({ params }: { params: Promise<{ txHas
   const { txHash } = use(params);
   const searchParams = useSearchParams();
   const backHref = readTransfersReturnHref(searchParams.toString());
-  if (!/^[0-9a-f]{64}$/i.test(txHash))
+  const validHash = /^[0-9a-f]{64}$/i.test(txHash);
+  useEffect(() => {
+    if (!validHash) document.title = browserTitle(TRANSFER_DETAIL_MISSING_TITLE);
+  }, [validHash]);
+  if (!validHash)
     return (
       <Column>
         <Link href={backHref}>Back to transfer history</Link>
@@ -137,6 +146,10 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
   const [railActivity, setRailActivity] = useState<readonly RailTransitionEvent[]>([]);
   const [activityError, setActivityError] = useState<string | null>(null);
   const activityTransferId = record?.id;
+  const found = record !== null;
+  useEffect(() => {
+    document.title = browserTitle(transferDetailTitle({ loading, found }));
+  }, [loading, found]);
   const requestGuard = useRef(new ActivityRequestGuard());
   useEffect(() => {
     const guard = requestGuard.current;
