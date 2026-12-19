@@ -1,3 +1,5 @@
+import { decorativePointerBlocked, watchModalOpening } from "./pointer-gate";
+
 const svgNamespace = "http://www.w3.org/2000/svg";
 const tearOutline =
   "M-.94-.12-.83-.3-.88-.43-.63-.49-.59-.71-.36-.66-.18-.88-.02-.74.13-.84.24-.71.48-.76.51-.56.77-.51.71-.33.9-.21.83.02 1 .14.76.3.79.48.58.54.48.72.23.69.11.86-.05.77-.28.9-.39.73-.6.72-.65.56-.81.55-.77.36-.97.28-.88.14Z";
@@ -51,6 +53,10 @@ export function mountSkyFallback(
   }
 
   function stamp(event: PointerEvent) {
+    if (decorativePointerBlocked()) {
+      leave();
+      return;
+    }
     const pinned = event.type === "pointerdown";
     if (document.hidden || (!pinned && event.pointerType === "touch" && !event.buttons)) return;
     const bounds = stage.getBoundingClientRect();
@@ -110,6 +116,7 @@ export function mountSkyFallback(
     { signal },
   );
   document.addEventListener("visibilitychange", clear, { signal });
+  watchModalOpening(clear, signal);
   preference.addEventListener("change", clear, { signal });
   return () => {
     observer.disconnect();
