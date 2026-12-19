@@ -1,4 +1,5 @@
 import { fragmentShader, vertexShader } from "./sky-shader";
+import { decorativePointerBlocked, watchModalOpening } from "./pointer-gate";
 
 const textureNames = ["sky", "eye", "hand", "poses"] as const;
 const textureFiles = ["sky", "eye", "hand", "hands"] as const;
@@ -184,6 +185,10 @@ export async function mountSky(
   });
 
   function track(event: PointerEvent) {
+    if (decorativePointerBlocked()) {
+      leave();
+      return;
+    }
     if (
       stopped ||
       (event.pointerType === "touch" && !event.buttons && event.type !== "pointerdown")
@@ -251,6 +256,10 @@ export async function mountSky(
   );
   canvas.addEventListener("webglcontextlost", contextLost, { signal });
   document.addEventListener("visibilitychange", reevaluate, { signal });
+  watchModalOpening(() => {
+    tears.length = 0;
+    leave();
+  }, signal);
   preference.addEventListener("change", reevaluate, { signal });
   const initial = recentPointer();
   if (initial) track(initial);
