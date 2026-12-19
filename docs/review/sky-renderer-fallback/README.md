@@ -86,7 +86,15 @@ What is portable across machines:
 - The pointer gate in `src/components/sky/pointer-gate.ts`: while a native dialog is open the
   scene ignores presses and movement, clears effects that are already visible, and resumes when
   the dialog closes. Dialog controls keep their own interactions.
+- The frame buffer rule in `src/components/sky/sky-frame.ts`: the backing store ratio is the
+  smallest of 1.5, the device pixel ratio and the ratio that keeps the canvas inside 475,000
+  pixels. The cap applies only to the canvas; text and controls keep the browser's normal
+  device-pixel rendering.
 - The budgets in `scripts/bundle-budget.mjs`, which cap the client bytes the scene can add.
 - The CSS contract in `SkyScene.module.css`: the scene stays behind content
   (`z-index: -2`), ignores pointer input (`pointer-events: none`), and never appears in the
   accessibility tree (`aria-hidden="true"` on the wrapper).
+
+`test/sky-frame.test.ts` checks the frame rule at representative high-DPI fixtures. Start the
+site and run `npm run test:browser:sky-dpr` to compare the live canvas backing store and the CSS
+size of the heading, amount field and sky control at 1x, 2x, 3x and 4x.

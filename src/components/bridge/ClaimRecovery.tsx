@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatUnits } from "@hyperion/protocol";
 import { fetchClaims } from "../../api";
-import { TESTNET } from "../../config/testnet";
+import { STELLAR_DEPLOYMENT, TESTNET } from "../../config/testnet";
 import {
   batchClaimSettlementSupport,
   errorMessage,
@@ -40,6 +40,21 @@ import type { WalletApprovalProvenance } from "../../wallets/stellar";
 import { ApprovalDetails, type ExactApprovalAmount } from "./ApprovalDetails";
 import { CopyableAddress } from "./AssetPicker";
 import styles from "./Bridge.module.css";
+
+const CLAIM_SELECTION_PATTERN = /^\d+(?:[\s,]+\d+)*$/;
+
+function selectedClaimNumbers(value: string): string[] {
+  const trimmed = value.trim();
+  return trimmed ? [...new Set(trimmed.split(/[\s,]+/).filter(Boolean))] : [];
+}
+
+function shortIdentity(value: string): string {
+  return value.length > 12 ? `${value.slice(0, 6)}...${value.slice(-4)}` : value;
+}
+
+function matchesCurrentDeployment(router: string, wasmHash: string): boolean {
+  return router === STELLAR_DEPLOYMENT.router && wasmHash === STELLAR_DEPLOYMENT.wasmHash;
+}
 
 function claimApprovalAmounts(claims: readonly PendingClaim[]): ExactApprovalAmount[] {
   const amounts: ExactApprovalAmount[] = [];
@@ -87,7 +102,13 @@ export function ClaimRecovery() {
   const { checkpoint, blocked: claimStorageError } = useClaimSettlementCheckpoint();
   const pendingTransfer = useTransferCheckpoint();
   const [recovery, setRecovery] = useState<CheckpointRecoveryResult | null>(null);
+  const [claimState, setClaimState] = useState<"fresh" | "refreshing" | "stale">("fresh");
   const settlementController = useRef<AbortController | null>(null);
+  const claimReadController = useRef<AbortController | null>(null);
+  const claimsRef = useRef(claims);
+  useLayoutEffect(() => {
+    claimsRef.current = claims;
+  }, [claims]);
   const generation = useRef(0);
   const mounted = useRef(true);
   const statusAction = useRef<HTMLButtonElement>(null);
@@ -119,8 +140,46 @@ export function ClaimRecovery() {
       mounted.current = false;
       activeGeneration.current++;
       settlementController.current?.abort();
+      claimReadController.current?.abort();
+      claimReadController.current = null;
     };
   }, []);
+  const refreshClaimState = useCallback(async () => {
+    const current = claimsRef.current;
+    if (!current.length || !mounted.current) return;
+    const controller = new AbortController();
+    claimReadController.current?.abort();
+    claimReadController.current = controller;
+    setClaimState("refreshing");
+    try {
+      const refreshed = await getClaims(current.map((claim) => claim.id));
+      if (controller.signal.aborted) return;
+      setClaims(refreshed);
+      setReviewedAt(new Date().toISOString());
+      setClaimState("fresh");
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      setError(errorMessage(cause));
+      setClaimState("stale");
+    } finally {
+      if (controller.signal.aborted && claimReadController.current === controller) {
+        claimReadController.current = null;
+        setClaimState("fresh");
+      }
+    }
+  }, []);
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      if (busy || checkpoint || claimStorageError || !claimsRef.current.length) return;
+      void refreshClaimState();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      claimReadController.current?.abort();
+    };
+  }, [busy, checkpoint, claimStorageError, refreshClaimState]);
   const saveSignedClaims = (account: string, reviewed: readonly PendingClaim[], hash: string) => {
     const first = reviewed[0];
     if (!first) throw new Error("No reviewed claim identity is available.");
@@ -172,6 +231,7 @@ export function ClaimRecovery() {
       saveClaimSettlementCheckpoint(null, saved);
       setClaims(refreshed);
       setReviewedAt(new Date().toISOString());
+      setClaimState("fresh");
       setResult({ txHash: saved.txHash, status: outcome.status });
     }
     return outcome;
@@ -202,6 +262,8 @@ export function ClaimRecovery() {
         }
       : null;
   const lookup = async () => {
+    claimReadController.current?.abort();
+    setClaimState("fresh");
     setBusy(true);
     setError(null);
     setNoParkedClaims(false);
@@ -223,6 +285,8 @@ export function ClaimRecovery() {
     }
   };
   const loadOpenClaims = async () => {
+    claimReadController.current?.abort();
+    setClaimState("fresh");
     setBusy(true);
     setError(null);
     setNoParkedClaims(false);
@@ -255,12 +319,14 @@ export function ClaimRecovery() {
       !wallet.isReady ||
       !wallet.address ||
       busy ||
+      claimState !== "fresh" ||
       checkpoint ||
       claimStorageError ||
       !reviewed.length
     )
       return;
     const account = wallet.address;
+    claimReadController.current?.abort();
     const controller = new AbortController();
     settlementController.current?.abort();
     settlementController.current = controller;
@@ -352,6 +418,30 @@ export function ClaimRecovery() {
   };
   const settleOne = (claim: PendingClaim) => settleReviewed([claim]);
   const settle = () => settleReviewed(claims);
+  const selectedCount = selectedClaimNumbers(id).length;
+  const eligibleCount = claims.filter((claim) => !claim.settled).length;
+  const selectionStatus = claims.length
+    ? `${claims.length} claim${claims.length === 1 ? "" : "s"} reviewed, ${eligibleCount} eligible to settle.`
+    : `${selectedCount} claim number${selectedCount === 1 ? "" : "s"} selected.`;
+  const reviewUnavailable = busy
+    ? "Review claims is unavailable while a claim read is in progress."
+    : !CLAIM_SELECTION_PATTERN.test(id.trim())
+      ? "Review claims is unavailable: enter claim numbers separated by commas or spaces."
+      : null;
+  const reviewHelp = `${selectionStatus} ${reviewUnavailable ?? "Review claims is available."}`;
+  const settleUnavailable =
+    !wallet.isConnected || !wallet.isReady
+      ? "Connect a wallet to settle claims."
+      : busy
+        ? "Settlement is unavailable while a claim read or submission is in progress."
+        : claimState !== "fresh"
+          ? "Settlement waits for a fresh claim state."
+          : result?.status === "pending"
+            ? "A settlement is already pending."
+            : checkpoint
+              ? "Resolve the saved settlement before requesting another signature."
+              : (claimStorageError ?? null);
+  const batchHelp = `${eligibleCount} of ${claims.length} reviewed claim${claims.length === 1 ? "" : "s"} will be settled. ${settleUnavailable ?? "Batch settlement is available."}`;
   const supportContext = claimSupportContext([
     ...claims.map((claim) => claim.id),
     ...(checkpoint ? claimSettlementIdentities(checkpoint).map((claim) => claim.claimId) : []),
@@ -400,6 +490,16 @@ export function ClaimRecovery() {
               Settlement is unresolved. Check its outcome before requesting another signature.
             </p>
             <p className={styles.address}>Signed source hash: {checkpoint.txHash}</p>
+            <p className={styles.reviewNote}>
+              Saved claim deployment:{" "}
+              {checkpoint.deploymentHash
+                ? shortIdentity(checkpoint.deploymentHash)
+                : "not recorded"}
+              .{" "}
+              {checkpoint.deploymentHash === STELLAR_DEPLOYMENT.wasmHash
+                ? "It matches the current deployment."
+                : "It is historical and differs from the current deployment. Review the current deployment below before approving anything."}
+            </p>
             {claimSettlementIdentities(checkpoint).map((claim) => (
               <p className={styles.address} key={claim.claimId}>
                 Claim {claim.claimId}: {claim.amount} base units of {claim.token}, recipient{" "}
@@ -433,6 +533,29 @@ export function ClaimRecovery() {
             {settlementPhaseMessage(claimPhase, translations)}
           </p>
         )}
+        <div className={styles.claimCheckpoint}>
+          <p className={styles.reviewNote}>
+            Current deployment: Stellar Testnet, router {shortIdentity(TESTNET.router)}, revision{" "}
+            {shortIdentity(STELLAR_DEPLOYMENT.commit)}.
+          </p>
+          <details>
+            <summary>Inspect the current claim deployment</summary>
+            <p className={styles.address}>
+              Router: <CopyableAddress value={STELLAR_DEPLOYMENT.router} label="current router" />
+            </p>
+            <p className={styles.address}>
+              Router WASM:{" "}
+              <CopyableAddress
+                value={STELLAR_DEPLOYMENT.wasmHash}
+                label="current router WASM hash"
+              />
+            </p>
+            <p>
+              Revision {STELLAR_DEPLOYMENT.commit}, deployed at ledger{" "}
+              {STELLAR_DEPLOYMENT.deployedLedger}.
+            </p>
+          </details>
+        </div>
         <button type="button" disabled={busy} onClick={() => void loadOpenClaims()}>
           {busy ? "Checking..." : "Load parked claims"}
         </button>
@@ -443,27 +566,51 @@ export function ClaimRecovery() {
           inputMode="numeric"
           placeholder="1, 2, 3"
           value={id}
+          aria-describedby="claim-review-help"
           onChange={(event) => {
             setId(event.target.value);
             setNoParkedClaims(false);
             setClaims([]);
             setReviewedAt(null);
             setBatchSupported(null);
+            setClaimState("fresh");
           }}
           disabled={busy}
         />
         <button
           type="button"
-          disabled={!/^\d+(?:[\s,]+\d+)*$/.test(id.trim()) || busy}
+          aria-describedby="claim-review-help"
+          aria-busy={busy}
+          disabled={!CLAIM_SELECTION_PATTERN.test(id.trim()) || busy}
           onClick={() => void lookup()}
         >
           {busy ? "Checking..." : "Review claims"}
         </button>
+        <p id="claim-review-help" role="status" aria-live="polite" className={styles.reviewNote}>
+          {reviewHelp}
+        </p>
         {error && (
           <p role="alert" className={styles.error}>
             {error} Claim settlement remains unavailable until the verified router deployment
             matches.
           </p>
+        )}
+        {claimState === "refreshing" && (
+          <p role="status" aria-live="polite" className={styles.reviewNote}>
+            Refreshing claim state after returning to this tab. Settlement stays unavailable until
+            the fresh read completes.
+          </p>
+        )}
+        {claimState === "stale" && (
+          <div className={styles.claimCheckpoint}>
+            <p role="status" aria-live="polite" className={styles.reviewNote}>
+              Claim state could not be refreshed after returning to this tab. Settlement stays
+              unavailable until a fresh read succeeds.
+            </p>
+            <button type="button" disabled={busy} onClick={() => void refreshClaimState()}>
+              Refresh claim state
+            </button>
+          </div>
         )}
         {claims.length > 0 && (
           <>
@@ -512,10 +659,16 @@ export function ClaimRecovery() {
                     Router WASM:{" "}
                     <CopyableAddress value={claim.deployment.wasmHash} label="router WASM hash" />
                   </p>
+                  <p className={styles.reviewNote}>
+                    {matchesCurrentDeployment(claim.deployment.router, claim.deployment.wasmHash)
+                      ? "This claim matches the current deployment above."
+                      : "This claim was verified against a different deployment. Its historical context is not the current deployment above."}
+                  </p>
                   {(claims.length === 1 || batchSupported === false) &&
                     !claim.settled &&
                     claim.eligibility.status !== "unknown" &&
-                    claimApproval && (
+                    claimApproval &&
+                    claimState === "fresh" && (
                       <>
                         <ApprovalDetails
                           approval={claimApproval}
@@ -542,27 +695,39 @@ export function ClaimRecovery() {
             {claims.length > 1 && batchSupported === false && (
               <p>Batch settlement is not supported by this router. Settle each claim separately.</p>
             )}
-            {claims.length > 1 && batchSupported === true && claimApproval && (
-              <>
-                <ApprovalDetails
-                  approval={claimApproval}
-                  amounts={claimApprovalAmounts(claims.filter((claim) => !claim.settled))}
-                />
-                <button
-                  type="button"
-                  disabled={
-                    !wallet.isReady ||
-                    busy ||
-                    result?.status === "pending" ||
-                    checkpoint !== null ||
-                    !!claimStorageError
-                  }
-                  onClick={() => void settle()}
-                >
-                  Sign batch settlement
-                </button>
-              </>
-            )}
+            {claims.length > 1 &&
+              batchSupported === true &&
+              claimApproval &&
+              claimState === "fresh" && (
+                <>
+                  <ApprovalDetails
+                    approval={claimApproval}
+                    amounts={claimApprovalAmounts(claims.filter((claim) => !claim.settled))}
+                  />
+                  <button
+                    type="button"
+                    aria-describedby="claim-batch-help"
+                    disabled={
+                      !wallet.isReady ||
+                      busy ||
+                      result?.status === "pending" ||
+                      checkpoint !== null ||
+                      !!claimStorageError
+                    }
+                    onClick={() => void settle()}
+                  >
+                    Sign batch settlement
+                  </button>
+                  <p
+                    id="claim-batch-help"
+                    role="status"
+                    aria-live="polite"
+                    className={styles.reviewNote}
+                  >
+                    {batchHelp}
+                  </p>
+                </>
+              )}
             {wallet.networkMismatch && <p role="alert">{wallet.networkMismatch}</p>}
             {!wallet.isConnected && claims.some((claim) => !claim.settled) && (
               <button

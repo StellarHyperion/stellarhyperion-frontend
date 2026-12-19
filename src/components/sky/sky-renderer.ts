@@ -1,3 +1,4 @@
+import { skyFrameBufferSize } from "./sky-frame";
 import { fragmentShader, vertexShader } from "./sky-shader";
 import { decorativePointerBlocked, watchModalOpening } from "./pointer-gate";
 
@@ -119,9 +120,9 @@ export async function mountSky(
     if (resized) {
       const { width, height } = viewport.getBoundingClientRect();
       if (!width || !height) return;
-      const density = Math.min(1.5, devicePixelRatio || 1, Math.sqrt(475_000 / (width * height)));
-      canvas.width = Math.max(1, Math.round(width * density));
-      canvas.height = Math.max(1, Math.round(height * density));
+      const frame = skyFrameBufferSize(width, height, devicePixelRatio || 1);
+      canvas.width = frame.width;
+      canvas.height = frame.height;
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(resolution, canvas.width, canvas.height);
       resized = false;
