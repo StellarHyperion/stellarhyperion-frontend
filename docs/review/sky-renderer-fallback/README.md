@@ -43,15 +43,21 @@ scene settles.
 
 ## Collecting comparable traces
 
-The repository ships three browser scripts that drive an already running site. They are
+The repository ships four browser scripts that drive an already running site. They are
 read only and never sign or submit anything.
 
 ```bash
 npm run dev                                   # or npm run start after a build
 npm run test:browser                          # smoke: page, wallet controls, scene state
 npm run test:browser:trace                    # performance trace with a fixed provider delay
+npm run test:browser:sky-assets               # block and delay the sky artwork
 node scripts/browser-motion.mjs               # motion and preference checks
 ```
+
+The asset script holds back every `/sky/` request, first by aborting it and then by delaying it,
+and checks that the hero copy and the bridge controls stay visible inside a fixed budget. It
+also compares the hero, panel and amount boxes before and after the scene settles, so a missing
+or late texture can only end in a stable empty or SVG fallback state.
 
 The knobs that make runs comparable:
 
@@ -77,6 +83,9 @@ and the same provider delay, never as a promise about a particular device.
 What is portable across machines:
 
 - The renderer decision order above, which the deterministic test suite pins.
+- The pointer gate in `src/components/sky/pointer-gate.ts`: while a native dialog is open the
+  scene ignores presses and movement, clears effects that are already visible, and resumes when
+  the dialog closes. Dialog controls keep their own interactions.
 - The budgets in `scripts/bundle-budget.mjs`, which cap the client bytes the scene can add.
 - The CSS contract in `SkyScene.module.css`: the scene stays behind content
   (`z-index: -2`), ignores pointer input (`pointer-events: none`), and never appears in the

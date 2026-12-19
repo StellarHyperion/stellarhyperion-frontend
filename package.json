@@ -32,6 +32,7 @@
     "test:browser:activity": "node scripts/browser-activity-smoke.mjs",
     "test:browser:faults": "node scripts/browser-fault-harness.mjs",
     "test:browser:sky": "node scripts/browser-sky.mjs",
+    "test:browser:sky-assets": "node scripts/browser-sky-assets.mjs",
     "test:browser:assistive": "node scripts/browser-assistive-audit.mjs",
     "test:browser:deployment": "node scripts/browser-deployment-revision.mjs",
     "test:browser:firefox": "HYPERION_BROWSER=firefox node scripts/browser-smoke.mjs",

@@ -46,12 +46,56 @@ const runtime = globalThis as typeof globalThis & {
 export const providerFeeCooldown = (runtime.__hyperionProviderFeeCooldown ??= createFeeCooldown());
 export const feeRequestGuard = (runtime.__hyperionFeeRequestGuard ??= createFeeRequestGuard());
 
+export type FeeRequestIssueCode = "MALFORMED_QUERY_PARAMETER" | "UNSUPPORTED_QUERY_PARAMETER";
+
+export interface FeeRequestIssue {
+  readonly code: FeeRequestIssueCode;
+  /** A bounded path built from the endpoint's allowlist, never from the raw query text. */
+  readonly field: string;
+}
+
+const MAX_QUERY_VALUE_LENGTH = 64;
+
+export class FeeRequestValidationError extends Error {
+  readonly code: FeeRequestIssueCode;
+  readonly field: string;
+  constructor(code: FeeRequestIssueCode, field: string, message: string) {
+    super(message);
+    this.name = "FeeRequestValidationError";
+    this.code = code;
+    this.field = field;
+  }
+}
+
+/** Describe a rejected fee request without echoing any caller supplied text. */
+export function feeRequestIssue(error: unknown): FeeRequestIssue {
+  if (error instanceof FeeRequestValidationError) return { code: error.code, field: error.field };
+  return { code: "MALFORMED_QUERY_PARAMETER", field: "query" };
+}
+
 export function validateFeeRequest(request: Request, allowed: readonly string[]): URL {
-  if (request.url.length > 2048) throw new Error("Fee request is too long.");
+  if (request.url.length > 2048)
+    throw new FeeRequestValidationError(
+      "MALFORMED_QUERY_PARAMETER",
+      "query",
+      "Fee request is too long.",
+    );
   const url = new URL(request.url);
-  for (const key of url.searchParams.keys())
-    if (!allowed.includes(key) || url.searchParams.getAll(key).length !== 1)
-      throw new Error("Unsupported fee request parameter.");
+  for (const key of url.searchParams.keys()) {
+    if (!allowed.includes(key))
+      throw new FeeRequestValidationError(
+        "UNSUPPORTED_QUERY_PARAMETER",
+        "query",
+        "Unsupported fee request parameter.",
+      );
+    const values = url.searchParams.getAll(key);
+    if (values.length !== 1 || !values[0] || values[0].length > MAX_QUERY_VALUE_LENGTH)
+      throw new FeeRequestValidationError(
+        "MALFORMED_QUERY_PARAMETER",
+        `query.${key}`,
+        "Malformed fee request parameter.",
+      );
+  }
   return url;
 }
 

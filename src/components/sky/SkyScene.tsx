@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { mountSkyFallback } from "./sky-fallback";
+import { decorativePointerBlocked, watchModalOpening } from "./pointer-gate";
 import styles from "./SkyScene.module.css";
 
 export function SkyScene() {
@@ -29,6 +30,10 @@ export function SkyScene() {
     };
     const rememberPointer = (event: PointerEvent) => {
       if (element.dataset.ready) return;
+      if (decorativePointerBlocked()) {
+        pointer = undefined;
+        return;
+      }
       pointer = event;
       startFallback();
     };
@@ -45,6 +50,9 @@ export function SkyScene() {
       },
       { signal: abort.signal },
     );
+    watchModalOpening(() => {
+      pointer = undefined;
+    }, abort.signal);
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry?.isIntersecting) return;
       observer.disconnect();
