@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { parseAxelarFeeEstimate } from "../../../lib/provider-fee";
 import { relayBudget } from "../../../lib/relay-budget";
-import { feeRequestIssue, validateFeeRequest } from "../../../lib/fee-request-guard";
+import { feeRequestGuard, feeRequestIssue, validateFeeRequest } from "../../../lib/fee-request-guard";
 
 // The fee API expects a method in the JSON body. Its /gmp/estimateITSFee path returns help text.
 export async function GET(request?: Request) {
@@ -13,7 +13,26 @@ export async function GET(request?: Request) {
       return rejectedRequest(error);
     }
   }
+
+  const admission = feeRequestGuard.acquire();
+  if ("retryAfter" in admission) {
+    return NextResponse.json(
+      {
+        error: "Fee estimates are busy. Retry after the indicated delay.",
+        code: "RATE_LIMITED",
+        retryAfter: admission.retryAfter,
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(admission.retryAfter), "Cache-Control": "no-store" },
+      },
+    );
+  }
+
   try {
+    const signal = request?.signal
+      ? AbortSignal.any([request.signal, AbortSignal.timeout(15_000)])
+      : AbortSignal.timeout(15_000);
     const response = await fetch("https://testnet.api.gmp.axelarscan.io", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -23,7 +42,7 @@ export async function GET(request?: Request) {
         destinationChain: "ethereum-sepolia",
         event: "InterchainTransfer",
       }),
-      signal: AbortSignal.timeout(15_000),
+      signal,
       cache: "no-store",
     });
     if (!response.ok) return unavailableResponse();
@@ -42,6 +61,8 @@ export async function GET(request?: Request) {
     );
   } catch {
     return unavailableResponse();
+  } finally {
+    admission.release();
   }
 }
 

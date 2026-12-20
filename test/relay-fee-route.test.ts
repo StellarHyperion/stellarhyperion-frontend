@@ -78,4 +78,47 @@ describe("relay fee API", () => {
     });
     expect(request).toHaveBeenCalledOnce();
   });
+
+  it("aborts a mocked fee fetch on navigation cancellation and serves a clean subsequent request", async () => {
+    const fetcher = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener(
+            "abort",
+            () => {
+              reject(new DOMException("aborted", "AbortError"));
+            },
+            { once: true },
+          );
+        }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    const controller = new AbortController();
+    const cancelled = GET(
+      new Request("http://localhost/api/relay-fee", { signal: controller.signal }),
+    );
+    controller.abort();
+
+    const cancelledResponse = await cancelled;
+    expect(cancelledResponse.status).toBe(503);
+    expect(await cancelledResponse.json()).toMatchObject({
+      diagnostics: { provider: "axelar", estimateStatus: "unavailable" },
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response('"1000001"', { status: 200 })),
+    );
+    const clean = await GET(new Request("http://localhost/api/relay-fee"));
+    expect(clean.status).toBe(200);
+    expect(await clean.json()).toMatchObject({
+      amount: "1100002",
+      estimatedAmount: "1000001",
+      token: "XLM",
+      decimals: 7,
+    });
+
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
 });
