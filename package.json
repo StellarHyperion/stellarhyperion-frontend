@@ -22,6 +22,7 @@
     "fmt": "prettier --write \"**/*.{ts,tsx,mjs,css,json,md}\"",
     "fmt:check": "prettier --check \"**/*.{ts,tsx,mjs,css,json,md}\"",
     "contrast": "node scripts/contrast.mjs",
+    "fee:fixtures": "node scripts/fee-fixtures.mjs",
     "bundle:check": "node scripts/bundle-budget.mjs",
     "house": "node scripts/house-rules.mjs",
     "icons": "python3 scripts/render-icons.py",
