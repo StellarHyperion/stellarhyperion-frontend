@@ -36,6 +36,8 @@ npm ci
 npm run dev
 ```
 
+The two live fee endpoints can be replaced with local fixtures for interface debugging. [Local fee endpoint fixtures](docs/fee-endpoint-fixtures.md) covers the proxy, the mock provider payloads and the unavailable-provider states.
+
 Connect Freighter, Albedo, xBull or LOBSTR for Stellar Testnet through the native wallet picker. Direct wallet SDKs replace the multi-chain wallet-kit bundle. Only Freighter restores a saved connection silently; popup wallets require an explicit selection. Every returned signature is checked against the exact requested transaction, connected account and Testnet passphrase before submission. Users need testnet XLM for reserves and network fees, plus Axelar relay gas when using ITS. The setup disclosure links to the XLM and Circle testnet faucets. Testnet assets have no cash value.
 
 ## Configuration and tracking
@@ -104,7 +106,7 @@ Asset discovery caches only public code, issuer, Stellar precision and deploymen
 
 ## Verification
 
-`npm run check` runs formatting, interface rules, contrast checks, unit tests, lint, types and the production build. Start the app and run `HYPERION_BROWSER_MOCKED=1 npm run test:browser` for the assistive-technology audit of dialog names and focus, cancelled selections, issuer-specific assets, configured testnet lanes, and successful, failed, unresolved, and unknown-router recovery states. Transaction-status and Horizon asset-search responses are deterministic; the audit does not connect or sign with a wallet. It saves viewport-sized screenshots, semantic snapshots, bounded console events, non-sensitive fixture run seeds, and a regression report in the system temporary directory under `hyperion-browser-audit`; set `HYPERION_BROWSER_ARTIFACTS` to choose another output folder. Wallet identifiers are redacted from exported evidence. Chromium must be installed with `npx playwright install chromium`.
+`npm run check` runs formatting, interface rules, contrast checks, unit tests, lint, types and the production build. `npx vitest run scripts/fee-fixtures.test.mjs` checks the local fee fixtures against the application parsers and covers the proxy's capability, unavailable, malformed and forwarding behavior. Start the app and run `HYPERION_BROWSER_MOCKED=1 npm run test:browser` for the assistive-technology audit of dialog names and focus, cancelled selections, issuer-specific assets, configured testnet lanes, and successful, failed, unresolved, and unknown-router recovery states. Transaction-status and Horizon asset-search responses are deterministic; the audit does not connect or sign with a wallet. It saves viewport-sized screenshots, semantic snapshots, bounded console events, non-sensitive fixture run seeds, and a regression report in the system temporary directory under `hyperion-browser-audit`; set `HYPERION_BROWSER_ARTIFACTS` to choose another output folder. Wallet identifiers are redacted from exported evidence. Chromium must be installed with `npx playwright install chromium`.
 
 Set `HYPERION_BROWSER=firefox` to check Firefox, or `HYPERION_BROWSER_EXECUTABLE` to use a specific installed browser executable.
 
