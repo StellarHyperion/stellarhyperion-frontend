@@ -3,6 +3,11 @@
   font-size: var(--type-mono-sm-size);
 }
 
+.identityFilterLabel {
+  display: grid;
+  gap: var(--space-1);
+}
+
 .indexerStatus {
   display: grid;
   gap: var(--space-2);

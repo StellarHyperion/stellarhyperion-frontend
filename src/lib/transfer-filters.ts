@@ -51,10 +51,15 @@ export function readTransferFilters(search: string): {
       error:
         "Each identity filter must appear only once in the URL. Clear the filters to continue.",
     };
-  return validateTransferFilters({
+  // Unrelated parameters (UTM tags, page numbers, other pages' query strings) are not
+  // filters: keep the identities that are valid instead of discarding the whole filter set.
+  const { filters, error } = validateTransferFilters({
     asset: params.get("asset") ?? "",
     deployment: params.get("deployment") ?? "",
   });
+  if (error && (params.get("asset") || params.get("deployment")))
+    return { filters: {}, error };
+  return { filters, error: null };
 }
 
 export function buildTransfersHref(filters: TransferFilters): string {
