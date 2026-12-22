@@ -18,8 +18,8 @@ HYPERION_BROWSER_MOCKED=1 HYPERION_BROWSER_URL=http://127.0.0.1:3100 node script
 Requires the dev server on port 3000 and the fixture proxy on port 3100:
 
 ```bash
-npm run dev                                      # terminal 1
-node scripts/fee-fixtures.mjs --port 3100        # terminal 2
+npm run dev                        # terminal 1
+node scripts/fee-fixtures.mjs --port 3100  # terminal 2
 ```
 
 **Offline:** yes. The script blocks all requests that leave the local origin.
