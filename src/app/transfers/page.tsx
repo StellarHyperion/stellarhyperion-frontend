@@ -15,6 +15,7 @@ import { errorMessage } from "../../contracts";
 import { useVisibilityPoll } from "../../lib/visibility-poll";
 import { ActivityRequestGuard } from "../../lib/activity-request";
 import { summarizeActivityTimeWindow, type ActivityTimeMode } from "../../lib/activity-time";
+import { summarizeActivityFilters } from "../../lib/activity-filter-summary";
 import { resolveActivityView } from "../../lib/activity-view";
 import { useStellarWallet } from "../../wallets";
 import styles from "./page.module.css";
@@ -56,6 +57,8 @@ function TransfersPageContent({ address }: { address?: string | null }) {
   const [urlError, setUrlError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [loading, setLoading] = useState(true);
+  /** Message announced to assistive technology after a page change finishes. */
+  const [announcement, setAnnouncement] = useState("");
   const scope = JSON.stringify([address ?? null, search, offset, cursor, retry, localIdentity]);
   const [snapshot, setSnapshot] = useState<{
     scope: string;
@@ -82,6 +85,14 @@ function TransfersPageContent({ address }: { address?: string | null }) {
     activePreset?.key,
   ].some(Boolean);
   const filterTimeWindow = filtersActive ? summarizeActivityTimeWindow(transfers, timeMode) : null;
+  const filterSummary = summarizeActivityFilters({
+    search,
+    asset: validated.filters.asset,
+    deployment: validated.filters.deployment,
+    preset: activePreset?.key,
+    count: filtersActive ? undefined : (response?.count ?? transfers.length),
+    emptyNoun: filtersActive ? "transfer" : "record",
+  });
   const error = current?.error ?? null;
   const requestGuard = useRef(new ActivityRequestGuard());
   useEffect(() => {
@@ -138,16 +149,37 @@ function TransfersPageContent({ address }: { address?: string | null }) {
           address ? reconcileTransfers(address, localReferences, signal) : Promise.resolve([]),
         ]);
         if (signal.aborted || !guard.isCurrent(token)) return;
+        const nextTransfers =
+          historyResult.status === "fulfilled"
+            ? historyResult.value.transfers.filter(
+                (record) => !address || record.origin.sender === address,
+              )
+            : [];
+        if (pagingMove.current) {
+          const previous = previousCount.current;
+          pagingMove.current = false;
+          if (historyResult.status === "rejected") {
+            // A failed load keeps the rows on screen and must not claim a change.
+            setAnnouncement("Could not load the next page. The list was not changed.");
+          } else if (nextTransfers.length === 0 && previous > 0) {
+            // The page at the end of the history came back empty.
+            setAnnouncement("No more transfers to load");
+          } else {
+            // The list shows the page that just loaded; report its size rather than
+            // implying rows were appended to the previous page.
+            setAnnouncement(
+              nextTransfers.length === 1
+                ? "1 transfer shown"
+                : `${nextTransfers.length} transfers shown`,
+            );
+          }
+        }
+        previousCount.current = nextTransfers.length;
         setSnapshot({
           scope,
           response:
             historyResult.status === "fulfilled"
-              ? {
-                  ...historyResult.value,
-                  transfers: historyResult.value.transfers.filter(
-                    (record) => !address || record.origin.sender === address,
-                  ),
-                }
+              ? { ...historyResult.value, transfers: nextTransfers }
               : null,
           reconciled: localResult.status === "fulfilled" ? localResult.value : [],
           error: historyResult.status === "rejected" ? errorMessage(historyResult.reason) : null,
@@ -161,7 +193,29 @@ function TransfersPageContent({ address }: { address?: string | null }) {
     scope,
     300,
   );
+  // Rows shown before the page request in flight started, used to recognise an empty
+  // final page instead of mistaking it for a load failure.
+  const previousCount = useRef(0);
+  // Whether the in-flight request is a page move, set by the paging controls so a
+  // filter or search change is never announced as a page load.
+  const pagingMove = useRef(false);
   const pending = loading || refreshing || current === null;
+
+  // Which paging control holds keyboard focus, kept across the re-render that a page
+  // change causes so focus never drops to the top of the page.
+  const pagingFocus = useRef<"previous" | "next" | null>(null);
+  const previousButtonRef = useRef<HTMLButtonElement | null>(null);
+  const nextButtonRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    const target =
+      pagingFocus.current === "previous"
+        ? previousButtonRef.current
+        : pagingFocus.current === "next"
+          ? nextButtonRef.current
+          : null;
+    if (target && target !== document.activeElement) target.focus({ preventScroll: true });
+  }, [pending, transfers.length]);
+
   const view = resolveActivityView({
     pending,
     error,
@@ -185,6 +239,50 @@ function TransfersPageContent({ address }: { address?: string | null }) {
     const query = params.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
   };
+  /**
+   * Writes identity filters to the URL in one step and mirrors the resulting identities
+   * into the controlled inputs, so a single entry can never leave a control or the filter
+   * summary describing a filter the URL no longer carries.
+   */
+  const setIdentityFilters = (
+    next: {
+      asset?: string;
+      deployment?: string;
+    },
+    nextPresetKey?: string,
+  ): string | null => {
+    const result = validateTransferFilters({
+      asset: next.asset ?? asset,
+      deployment: next.deployment ?? deployment,
+    });
+    if (result.error) return result.error;
+    const assetIdentity = result.filters.asset ?? "";
+    const deploymentIdentity = result.filters.deployment ?? "";
+    const params = new URLSearchParams(window.location.search);
+    if (assetIdentity) params.set("asset", assetIdentity);
+    else params.delete("asset");
+    if (deploymentIdentity) params.set("deployment", deploymentIdentity);
+    else params.delete("deployment");
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+    // Read the query just written rather than the location, since the browser may
+    // not have flushed the new entry by the time this handler continues.
+    const parsed = readTransferFilters(query);
+    if (parsed.error) return parsed.error;
+    const presetResult = readActivityFilterPreset(query);
+    if (presetResult.error) return presetResult.error;
+    // The URL is authoritative for identity filters and presets: reset the page-local
+    // inputs from what it now says instead of merging with whatever was typed before.
+    const presetFilters = presetResult.preset?.filters ?? {};
+    setAsset(parsed.filters.asset ?? presetFilters.asset ?? "");
+    setDeployment(parsed.filters.deployment ?? presetFilters.deployment ?? "");
+    setPreset(presetResult.preset?.key ?? nextPresetKey ?? "");
+    setSearch("");
+    setOffset(0);
+    setCursor(null);
+    setCursorHistory([]);
+    return null;
+  };
   const selectPreset = (key: ActivityFilterPresetKey | null) => {
     const next = key ? findActivityFilterPreset(key) : null;
     const clearingPresetFilters =
@@ -192,14 +290,15 @@ function TransfersPageContent({ address }: { address?: string | null }) {
       activePreset !== null &&
       activePreset.filters.asset === asset &&
       activePreset.filters.deployment === deployment;
-    const nextFilters = validateTransferFilters({
-      asset: next?.filters.asset ?? (clearingPresetFilters ? "" : asset),
-      deployment: next?.filters.deployment ?? (clearingPresetFilters ? "" : deployment),
-    });
-    if (nextFilters.error) return;
+    const error = setIdentityFilters(
+      {
+        asset: next?.filters.asset ?? (clearingPresetFilters ? "" : asset),
+        deployment: next?.filters.deployment ?? (clearingPresetFilters ? "" : deployment),
+      },
+      next?.key ?? "",
+    );
+    if (error) return;
     setPreset(next?.key ?? "");
-    setAsset(nextFilters.filters.asset ?? "");
-    setDeployment(nextFilters.filters.deployment ?? "");
     setUrlError(null);
     setOffset(0);
     setCursor(null);
@@ -207,11 +306,6 @@ function TransfersPageContent({ address }: { address?: string | null }) {
     const params = new URLSearchParams(window.location.search);
     if (next) params.set("preset", next.key);
     else params.delete("preset");
-    for (const field of ["asset", "deployment"] as const) {
-      const identity = nextFilters.filters[field];
-      if (identity) params.set(field, identity);
-      else params.delete(field);
-    }
     const query = params.toString();
     window.history.pushState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
   };
@@ -226,6 +320,17 @@ function TransfersPageContent({ address }: { address?: string | null }) {
     params.delete("preset");
     const query = params.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+  };
+  /** Removes one identity filter from the URL, leaving the other filter and preset intact. */
+  const removeFilter = (field: "asset" | "deployment") => {
+    const error = setIdentityFilters(
+      {
+        asset: field === "deployment" ? asset : "",
+        deployment: field === "asset" ? deployment : "",
+      },
+      activePreset?.key ?? "",
+    );
+    if (error) return;
   };
   const resetFilters = () => {
     setSearch("");
@@ -242,6 +347,26 @@ function TransfersPageContent({ address }: { address?: string | null }) {
     params.delete("preset");
     const query = params.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+  };
+  /** Starts a page move and remembers it so the finished request can be reported. */
+  const movePage = (direction: "previous" | "next") => {
+    pagingFocus.current = direction;
+    pagingMove.current = direction === "next";
+    if (direction === "previous") {
+      if (cursorHistory.length > 0) {
+        setCursor(cursorHistory[cursorHistory.length - 1] ?? null);
+        setCursorHistory((history) => history.slice(0, -1));
+      } else {
+        setOffset((value) => Math.max(0, value - 20));
+      }
+      return;
+    }
+    if (response?.nextCursor) {
+      setCursorHistory((history) => [...history, cursor]);
+      setCursor(response.nextCursor);
+    } else {
+      setOffset((value) => value + 20);
+    }
   };
   return (
     <Column>
@@ -335,7 +460,35 @@ function TransfersPageContent({ address }: { address?: string | null }) {
       <details open={asset || deployment || filterError ? true : undefined}>
         <summary>Advanced filters</summary>
         <div className={styles.identityFilters} role="group" aria-label="Transfer identity filters">
-          <label>
+          {asset !== "" && (
+            <p className={styles.claimNote}>
+              Asset filter active: {asset}.{" "}
+              <button
+                type="button"
+                className={styles.readAction}
+                onClick={() => {
+                  removeFilter("asset");
+                }}
+              >
+                Remove asset filter
+              </button>
+            </p>
+          )}
+          {deployment !== "" && (
+            <p className={styles.claimNote}>
+              Deployment filter active: {deployment}.{" "}
+              <button
+                type="button"
+                className={styles.readAction}
+                onClick={() => {
+                  removeFilter("deployment");
+                }}
+              >
+                Remove deployment filter
+              </button>
+            </p>
+          )}
+          <label className={styles.identityFilterLabel}>
             Asset identity
             <input
               className={styles.searchInput}
@@ -433,6 +586,11 @@ function TransfersPageContent({ address }: { address?: string | null }) {
           {transfers.length === 1 ? "transfer" : "transfers"} observed {filterTimeWindow}.
         </p>
       )}
+      {filterSummary && (
+        <p className={styles.claimNote} data-filter-summary="active">
+          {filterSummary}
+        </p>
+      )}
       <div className={styles.viewControls}>
         <label className={styles.groupToggle}>
           <input
@@ -478,35 +636,30 @@ function TransfersPageContent({ address }: { address?: string | null }) {
       )}
       <div className={styles.filterControls}>
         <button
+          ref={previousButtonRef}
           type="button"
           disabled={(offset === 0 && cursorHistory.length === 0) || pending}
           onClick={() => {
-            if (cursorHistory.length > 0) {
-              setCursor(cursorHistory[cursorHistory.length - 1] ?? null);
-              setCursorHistory((history) => history.slice(0, -1));
-            } else {
-              setOffset((value) => Math.max(0, value - 20));
-            }
+            movePage("previous");
           }}
         >
           Previous
         </button>
         <span>Page {offset / 20 + cursorHistory.length + 1}</span>
         <button
+          ref={nextButtonRef}
           type="button"
           disabled={!(response?.hasMore ?? (response?.transfers.length ?? 0) >= 20) || pending}
           onClick={() => {
-            if (response?.nextCursor) {
-              setCursorHistory((history) => [...history, cursor]);
-              setCursor(response.nextCursor);
-            } else {
-              setOffset((value) => value + 20);
-            }
+            movePage("next");
           }}
         >
           Next
         </button>
       </div>
+      <p role="status" aria-live="polite" className={styles.claimNote}>
+        {announcement}
+      </p>
     </Column>
   );
 }
