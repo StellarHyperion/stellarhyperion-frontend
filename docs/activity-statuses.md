@@ -55,11 +55,20 @@ screenshots"._
 `getEvidenceTimeline` returns three rows. Each row has a label, a status, and a
 detail sentence.
 
-| Row                 | Label in the UI     | What it covers                                                | Status values shown                           |
-| ------------------- | ------------------- | ------------------------------------------------------------- | --------------------------------------------- |
-| Source transaction  | Source transaction  | The Stellar source transaction (`origin.txHash`)              | `confirmed`, `unknown`                        |
-| Provider candidate  | Provider candidate  | The provider reference (`rail.reference`) and its rail status | `candidate`, `pending`                        |
-| Destination payment | Destination payment | The destination record and its verified payment proof         | `verified`, `candidate`, `unknown`, `pending` |
+The three rows are:
+
+- **Source transaction** (`Source transaction`): the Stellar source transaction
+  (`origin.txHash`). Status values are `confirmed` and `unknown`.
+- **Provider candidate** (`Provider candidate`): the provider reference
+  (`rail.reference`) and its rail status. Status values are `candidate` and `pending`.
+- **Destination payment** (`Destination payment`): the destination record and its
+  verified payment proof. Status values are `verified`, `candidate`, `unknown`, and
+  `pending`.
+
+| ------------------- | -------------------------------------------------------------- | --------------------------------------------- |
+| Source transaction | The Stellar source transaction (`origin.txHash`). | `confirmed`, `unknown` |
+| Provider candidate | The provider reference (`rail.reference`) and its rail status. | `candidate`, `pending` |
+| Destination payment | The destination record and its verified payment proof. | `verified`, `candidate`, `unknown`, `pending` |
 
 A source row is `confirmed` when `origin.txHash` is present, and `unknown` when it
 is missing. The `confirmed` label describes a recorded source hash, not a fresh
@@ -79,20 +88,23 @@ without a verified proof, and `pending` when there is nothing yet.
 ## 3. Which status is safe to rely on
 
 Use this table before telling a user that a transfer completed, failed, or is still
-running.
+running. The safe-to-rely-on answer for each status:
 
-| Status                     | Meaning                                                                                             | Safe to rely on for receipt confirmation?                                                           |
-| -------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Source confirmed           | The Stellar source transaction committed. Destination delivery is still checked separately.         | No. Confirms the origin leg only.                                                                   |
-| Source failed              | No transfer was dispatched on the source leg.                                                       | Yes, for failure. A confirmed source is required before destination delivery can exist.             |
-| Source unknown             | The RPC outcome is not known, or the source hash is missing.                                        | No. Wait for confirmation or check Stellar Expert directly.                                         |
-| Provider candidate         | A provider reference or rail status exists. Provider execution is explicitly insufficient.          | No. Never treat provider execution as delivery.                                                     |
-| Destination candidate      | A destination transaction exists, but matching delivery evidence is not verified.                   | No. The amount may be labeled `(not verified)` or `(candidate only)`.                               |
-| Destination verified       | The recorded payment passes all five proof checks with a canonical receipt and exact payment match. | Yes. This is the only status that supports receipt confirmation.                                    |
-| Destination pending        | Nothing has been recorded for the destination yet.                                                  | No. Wait, or check whether the record is indexed at all.                                            |
-| Destination unknown        | `delivered` is true but no verified proof is recorded.                                              | No. The flag alone is not proof.                                                                    |
-| Proof revision invalidated | An earlier proof was invalidated, for example after a destination reorg.                            | No. The transfer is treated as candidate-only, not as a second transfer.                            |
-| Proof revision reconciled  | The destination evidence changed to a replacement proof.                                            | Only once the replacement verifies. A revision is a change to evidence, not a second user transfer. |
+- Source confirmed: no. It confirms the origin leg only.
+- Source failed: yes, for failure. A confirmed source is required before
+  destination delivery can exist.
+- Source unknown: no. Wait for confirmation or check Stellar Expert directly.
+- Provider candidate: no. Never treat provider execution as delivery.
+- Destination candidate: no. The amount may be labeled `(not verified)` or
+  `(candidate only)`.
+- Destination verified: yes. This is the only status that supports receipt
+  confirmation.
+- Destination pending: no. Wait, or check whether the record is indexed at all.
+- Destination unknown: no. The flag alone is not proof.
+- Proof revision invalidated: no. Treated as candidate-only, not as a second
+  transfer.
+- Proof revision reconciled: only once the replacement verifies. Not a second
+  user transfer.
 
 Two rules follow from the table:
 
@@ -115,10 +127,16 @@ Proof revisions change destination evidence for the same source transfer. A
 `proofRevision` with status `invalidated` or `reconciled` is not a second user
 transfer, and neither status is safe to rely on until the current evidence verifies.
 
-| Field                  | Status values                                     | Meaning                                                    | Safe to rely on?                                                                           |
-| ---------------------- | ------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `stage`                | `failed`, `parked`, `destination pending`, others | The indexed lifecycle stage, made evidence aware by the UI | Only `failed` or `parked` for a negative conclusion; never as proof of success             |
-| `proofRevision.status` | `valid`, `reconciled`, `invalidated`              | Whether the stored destination evidence is current         | `valid` only when the underlying checks pass; `reconciled` and `invalidated` are not proof |
+- `stage` is the indexed lifecycle stage, made evidence aware by the UI. It
+  reports `failed` or `parked` for a negative conclusion and never as proof of
+  success. Other values include `destination pending`.
+- `proofRevision.status` reports whether the stored destination evidence is
+  current. It is `valid` only when the underlying checks pass; `reconciled` and
+  `invalidated` are not proof.
+
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `stage` | The indexed lifecycle stage, made evidence aware by the UI. Values are `failed`, `parked`, `destination pending`, and others. | Only `failed` or `parked` for a negative conclusion; never as proof of success. |
+| `proofRevision.status` | Whether the stored destination evidence is current. Values are `valid`, `reconciled`, `invalidated`. | `valid` only when the underlying checks pass; `reconciled` and `invalidated` are not proof. |
 
 ![Detail page for a verified record](images/activity-statuses-detail-verified.png)
 
@@ -183,15 +201,27 @@ The workspace does not currently build, so no of these could be captured. Each
 entry names the file, the page state it must show, and how to produce it once the
 build is fixed.
 
-| File                                            | Page and state that must be shown                                                                                                                                        |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `images/activity-statuses-list.png`             | `/transfers` with two records: one with a verified destination and one with a confirmed source but no destination record. Shows the list rows and their status labels.   |
-| `images/activity-statuses-timeline.png`         | `/transfers/<source-hash>` for the verified record, with the Evidence timeline expanded, showing source confirmed, provider candidate, and destination payment verified. |
-| `images/activity-statuses-detail-verified.png`  | `/transfers/<source-hash>` for the verified record, full page, showing the status sentence and the verified destination amount.                                          |
-| `images/activity-statuses-detail-candidate.png` | `/transfers/<source-hash>` for a record with a destination hash but failed proof checks, showing the candidate-only amount label and unverified destination row.         |
-| `images/activity-statuses-detail-failed.png`    | `/transfers/<source-hash>` for a record whose source failed, showing the failed source and the absence of destination delivery.                                          |
-| `images/activity-statuses-drawer-verified.png`  | The proof drawer expanded for the verified route `1` record, with all five rows `Passed:`.                                                                               |
-| `images/activity-statuses-drawer-candidate.png` | The proof drawer expanded for a record with a failing check, with every row `Unverified:`.                                                                               |
+Missing files and the page state each must show:
+
+- `images/activity-statuses-list.png`: `/transfers` with two records, one with a
+  verified destination and one with a confirmed source but no destination record,
+  showing the list rows and their status labels.
+- `images/activity-statuses-timeline.png`: `/transfers/<source-hash>` for the
+  verified record, with the Evidence timeline expanded, showing source confirmed,
+  provider candidate, and destination payment verified.
+- `images/activity-statuses-detail-verified.png`: `/transfers/<source-hash>` for
+  the verified record, full page, showing the status sentence and the verified
+  destination amount.
+- `images/activity-statuses-detail-candidate.png`: `/transfers/<source-hash>` for
+  a record with a destination hash but failed proof checks, showing the
+  candidate-only amount label and unverified destination row.
+- `images/activity-statuses-detail-failed.png`: `/transfers/<source-hash>` for a
+  record whose source failed, showing the failed source and the absence of
+  destination delivery.
+- `images/activity-statuses-drawer-verified.png`: the proof drawer expanded for
+  the verified route `1` record, with all five rows `Passed:`.
+- `images/activity-statuses-drawer-candidate.png`: the proof drawer expanded for
+  a record with a failing check, with every row `Unverified:`.
 
 The script `scripts/render-activity-status-screenshots.mjs` serves fixture records
 for these states and captures the shots with Playwright once the application
