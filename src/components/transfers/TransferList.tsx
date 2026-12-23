@@ -66,7 +66,7 @@ function TransferCard({
             {getEvidenceAwareStage(t)}
           </span>
         </div>
-        <time className={styles.timestamp} dateTime={t.origin.observedAt}>
+        <time className={styles.timestamp} dir="ltr" dateTime={t.origin.observedAt}>
           {formatActivityTimestamp(t.origin.observedAt, timeMode)}
         </time>
       </div>
@@ -75,7 +75,7 @@ function TransferCard({
         <div className={styles.legBlock}>
           <span className={styles.legLabel}>origin</span>
           <span className={styles.chainName}>{t.origin.chain}</span>
-          <span className={styles.addressMono}>
+          <span className={styles.addressMono} dir="ltr">
             {(() => {
               const sender = t.origin.sender.trim();
               const senderUrl = getOptionalExplorerUrl(t.origin.chain, "address", sender);
@@ -129,6 +129,7 @@ function TransferCard({
           <span className={styles.chainName}>{t.destination.chain}</span>
           <span
             className={styles.addressMono}
+            dir="ltr"
             title={formatTokenIdentity(
               t.destination.token,
               t.destination.symbol,
@@ -144,7 +145,7 @@ function TransferCard({
               t.destination.representation,
             )}
           </span>
-          <span className={styles.addressMono}>
+          <span className={styles.addressMono} dir="ltr">
             {(() => {
               const recipient = t.destination.recipient.trim();
               const recipientUrl = getOptionalExplorerUrl(
@@ -240,7 +241,7 @@ function TransferCard({
 
       <div className={styles.cardBottom}>
         <div className={styles.amountGroup}>
-          <span className={styles.netAmount}>
+          <span className={styles.netAmount} dir="ltr">
             <small className={styles.amountLabel}>
               {hasVerifiedDestinationEvidence(t) && t.destination.amount
                 ? "Actual received"
@@ -258,7 +259,7 @@ function TransferCard({
               </>
             )}
           </span>
-          <span className={styles.feeAmount}>
+          <span className={styles.feeAmount} dir="ltr">
             (fee: {formatTokenAmount(t.origin.fee, t.origin.decimals)} {t.origin.symbol ?? "token"})
           </span>
         </div>

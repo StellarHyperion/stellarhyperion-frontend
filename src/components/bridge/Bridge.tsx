@@ -412,45 +412,59 @@ function QuoteDetails({
       <dl className={styles.summary}>
         <div>
           <dt>{message("sourceDebitLabel")}</dt>
-          <dd>{amountLabel(breakdown.actualSourceDebit, 7, "USDC", translations)}</dd>
+          <dd>
+            <bdi dir="ltr">{amountLabel(breakdown.actualSourceDebit, 7, "USDC", translations)}</bdi>
+          </dd>
         </div>
         <div>
           <dt>{message("protocolFeeLabel")}</dt>
-          <dd>{amountLabel(breakdown.protocolFee, 7, "USDC", translations)}</dd>
+          <dd>
+            <bdi dir="ltr">{amountLabel(breakdown.protocolFee, 7, "USDC", translations)}</bdi>
+          </dd>
         </div>
         {breakdown.retainedDust > 0n && (
           <div>
             <dt>Stays in your wallet</dt>
-            <dd>{amountLabel(breakdown.retainedDust, 7, "USDC", translations)}</dd>
+            <dd>
+              <bdi dir="ltr">{amountLabel(breakdown.retainedDust, 7, "USDC", translations)}</bdi>
+            </dd>
           </div>
         )}
         <div>
           <dt>{message(quote.route === 0 ? "circleEstimateLabel" : "axelarEstimateLabel")}</dt>
           <dd>
-            {amountLabel(
-              quote.estimatedRelayGas ?? quote.relayGas,
-              7,
-              quote.route === 0 ? "USDC" : "XLM",
-              translations,
-            )}
+            <bdi dir="ltr">
+              {amountLabel(
+                quote.estimatedRelayGas ?? quote.relayGas,
+                7,
+                quote.route === 0 ? "USDC" : "XLM",
+                translations,
+              )}
+            </bdi>
           </dd>
         </div>
         <div>
           <dt>{message(quote.route === 0 ? "circleBudgetLabel" : "axelarBudgetLabel")}</dt>
           <dd>
-            {amountLabel(quote.relayGas, 7, quote.route === 0 ? "USDC" : "XLM", translations)}
+            <bdi dir="ltr">
+              {amountLabel(quote.relayGas, 7, quote.route === 0 ? "USDC" : "XLM", translations)}
+            </bdi>
           </dd>
         </div>
         {resourceFee !== undefined && (
           <div>
             <dt>{message("resourceFeeLabel")}</dt>
-            <dd>{amountLabel(resourceFee, 7, "XLM", translations)}</dd>
+            <dd>
+              <bdi dir="ltr">{amountLabel(resourceFee, 7, "XLM", translations)}</bdi>
+            </dd>
           </div>
         )}
         {networkFee !== undefined && (
           <div>
             <dt>{message("networkFeeLabel")}</dt>
-            <dd>{amountLabel(networkFee, 7, "XLM", translations)}</dd>
+            <dd>
+              <bdi dir="ltr">{amountLabel(networkFee, 7, "XLM", translations)}</bdi>
+            </dd>
           </div>
         )}
         {simulating && (
@@ -468,12 +482,14 @@ function QuoteDetails({
         <div>
           <dt>{message("receivedMinimumLabel")}</dt>
           <dd>
-            {amountLabel(
-              quote.destinationAmount,
-              destinationDecimals(quote.route),
-              receiveSymbol(quote.route),
-              translations,
-            )}
+            <bdi dir="ltr">
+              {amountLabel(
+                quote.destinationAmount,
+                destinationDecimals(quote.route),
+                receiveSymbol(quote.route),
+                translations,
+              )}
+            </bdi>
           </dd>
         </div>
         <div>
@@ -492,11 +508,13 @@ function QuoteDetails({
           <div>
             <dt>Source Stellar network fee</dt>
             <dd>
-              {networkFee !== undefined
-                ? amountLabel(networkFee, 7, "XLM", translations)
-                : simulating
-                  ? "Simulation pending"
-                  : "Unknown; no verified simulation value"}
+              {networkFee !== undefined ? (
+                <bdi dir="ltr">{amountLabel(networkFee, 7, "XLM", translations)}</bdi>
+              ) : simulating ? (
+                "Simulation pending"
+              ) : (
+                "Unknown; no verified simulation value"
+              )}
             </dd>
           </div>
           <div>
@@ -505,12 +523,16 @@ function QuoteDetails({
           </div>
           <div>
             <dt>Source token debit</dt>
-            <dd>{amountLabel(breakdown.actualSourceDebit, 7, "USDC", translations)}</dd>
+            <dd>
+              <bdi dir="ltr">{amountLabel(breakdown.actualSourceDebit, 7, "USDC", translations)}</bdi>
+            </dd>
           </div>
           <div>
             <dt>Provider relay budget (separate)</dt>
             <dd>
-              {amountLabel(quote.relayGas, 7, quote.route === 0 ? "USDC" : "XLM", translations)}
+              <bdi dir="ltr">
+                {amountLabel(quote.relayGas, 7, quote.route === 0 ? "USDC" : "XLM", translations)}
+              </bdi>
             </dd>
           </div>
         </dl>
@@ -549,8 +571,9 @@ function QuoteDiffDetails({ diff }: { diff: QuoteDiff }) {
           >
             <dt>{field.label}</dt>
             <dd>
-              {field.reviewedDisplay} <ArrowRight size={11} aria-hidden="true" />{" "}
-              {field.refreshedDisplay}
+              <bdi dir="ltr">{field.reviewedDisplay}</bdi>{" "}
+              <ArrowRight size={11} aria-hidden="true" />{" "}
+              <bdi dir="ltr">{field.refreshedDisplay}</bdi>
               <span className={styles.diffKind}>
                 {field.direction === "worse"
                   ? "Worse"
@@ -630,14 +653,19 @@ function ConversionIntent({
     <section className={styles.conversionIntent} aria-label="Conversion execution intent">
       <h3>Conversion execution intent</h3>
       <p>
-        {intent.operation}: receive exactly {formatUnits(intent.destinationAmount, 7)} USDC while
-        spending no more than {formatUnits(intent.sourceMax, 7)} {intent.source.code}.
+        {intent.operation}: receive exactly{" "}
+        <bdi dir="ltr">{formatUnits(intent.destinationAmount, 7)}</bdi> USDC while spending no more
+        than <bdi dir="ltr">{formatUnits(intent.sourceMax, 7)}</bdi> {intent.source.code}.
       </p>
       <ol className={styles.conversionPath} aria-label="Conversion route">
         {conversionRoute(conversion).map((asset, index, route) => (
           <li key={`${asset.id}-${index}`} className={styles.conversionStep}>
             <strong>{asset.code}</strong>
-            {asset.issuer && <span className={styles.address}>{asset.issuer}</span>}
+            {asset.issuer && (
+              <span className={styles.address} dir="ltr">
+                {asset.issuer}
+              </span>
+            )}
             {index < route.length - 1 && <ArrowRight size={13} aria-hidden="true" />}
           </li>
         ))}
@@ -672,10 +700,11 @@ function PathComparisonEvidence({
         {comparison.excludedPaths} excluded
       </summary>
       <p>
-        Selected exact output: {formatUnits(comparison.selectedOutput, 7)} USDC. Candidates had to
+        Selected exact output:{" "}
+        <bdi dir="ltr">{formatUnits(comparison.selectedOutput, 7)}</bdi> USDC. Candidates had to
         match the requested source amount, source identity, and canonical USDC destination; the
-        reviewed transaction still spends no more than {formatUnits(sourceMax, 7)} {sourceCode}.
-        Equal outputs are resolved by issuer-qualified path identity.
+        reviewed transaction still spends no more than <bdi dir="ltr">{formatUnits(sourceMax, 7)}</bdi>{" "}
+        {sourceCode}. Equal outputs are resolved by issuer-qualified path identity.
       </p>
       {comparison.diagnostics.length > 0 ? (
         <ul>
@@ -706,10 +735,11 @@ function ConversionDetails({ conversion }: { conversion: NonNullable<TradeQuote[
   return (
     <>
       <p className={styles.assetNote}>
-        Convert up to {formatUnits(conversion.sourceMax, 7)} {conversion.source.code} into at least{" "}
-        {formatUnits(conversion.usdcAmount, 7)} Stellar USDC. Quoted path: {path}. Liquidity is
-        rechecked immediately before wallet approval; signing is blocked if this minimum cannot be
-        met.
+        Convert up to <bdi dir="ltr">{formatUnits(conversion.sourceMax, 7)}</bdi>{" "}
+        {conversion.source.code} into at least{" "}
+        <bdi dir="ltr">{formatUnits(conversion.usdcAmount, 7)}</bdi> Stellar USDC. Quoted path:{" "}
+        {path}. Liquidity is rechecked immediately before wallet approval; signing is blocked if
+        this minimum cannot be met.
       </p>
       <PathComparisonEvidence
         comparison={conversion.pathComparison}
@@ -1492,11 +1522,14 @@ function PendingTransferDialog({
             </section>
           )}
           <WalletReturnNotice notice={wallet.walletReturn} onDismiss={wallet.clearWalletReturn} />
-          <p className={styles.address}>Recipient: {checkpoint.recipient}</p>
+          <p className={styles.address}>
+            Recipient: <bdi dir="ltr">{checkpoint.recipient}</bdi>
+          </p>
           {cardSimulation && (
             <p className={styles.address}>
-              Operation: bridge_out_with_gas (
-              {amountLabel(cardSimulation.totalFee, 7, "XLM", translations)} total envelope fee)
+              Operation: bridge_out_with_gas ({" "}
+              <bdi dir="ltr">{amountLabel(cardSimulation.totalFee, 7, "XLM", translations)}</bdi>{" "}
+              total envelope fee)
             </p>
           )}
           {cardSimError && (
@@ -2457,6 +2490,7 @@ export function Bridge() {
             <input
               id="send-amount"
               ref={amountInput}
+              dir="ltr"
               aria-label="Amount to send"
               aria-describedby={amountFieldError ? "send-amount-error" : undefined}
               aria-invalid={!!amountFieldError}
@@ -2591,7 +2625,7 @@ export function Bridge() {
             </button>
           </div>
           <div className={styles.amountRow}>
-            <output aria-label="Minimum received" className={styles.receiveAmount}>
+            <output aria-label="Minimum received" dir="ltr" className={styles.receiveAmount}>
               {fetching ? (
                 <span className={styles.quoteLoading}>
                   <LoaderCircle
@@ -2633,6 +2667,7 @@ export function Bridge() {
           </label>
           <input
             id="recipient"
+            dir="ltr"
             aria-label={`Recipient on ${chain.name}`}
             aria-invalid={!!recipientError}
             aria-describedby={
@@ -3024,22 +3059,26 @@ export function Bridge() {
           <div className={styles.reviewTotal}>
             <span>{message(reviewed.quote.conversion ? "reviewSendMaximum" : "reviewSend")}</span>
             <strong>
-              {amountLabel(
-                reviewed.quote.sourceAmount,
-                7,
-                reviewed.quote.source.code,
-                translations,
-              )}
+              <bdi dir="ltr">
+                {amountLabel(
+                  reviewed.quote.sourceAmount,
+                  7,
+                  reviewed.quote.source.code,
+                  translations,
+                )}
+              </bdi>
             </strong>
             <ArrowDown size={20} aria-hidden="true" />
             <span>{message("reviewReceive")}</span>
             <strong>
-              {amountLabel(
-                reviewed.quote.bridge.destinationAmount,
-                destinationDecimals(reviewed.quote.bridge.route),
-                receiveSymbol(reviewed.quote.bridge.route),
-                translations,
-              )}
+              <bdi dir="ltr">
+                {amountLabel(
+                  reviewed.quote.bridge.destinationAmount,
+                  destinationDecimals(reviewed.quote.bridge.route),
+                  receiveSymbol(reviewed.quote.bridge.route),
+                  translations,
+                )}
+              </bdi>
             </strong>
           </div>
           <p className={styles.reviewNote}>
@@ -3060,7 +3099,7 @@ export function Bridge() {
                   {reviewed.quote.bridge.destinationTokenDecimals} decimals
                 </p>
                 <p className={styles.address}>
-                  Token contract: <code>{reviewed.quote.bridge.destinationToken}</code>
+                  Token contract: <code dir="ltr">{reviewed.quote.bridge.destinationToken}</code>
                 </p>
                 <label>
                   <input
@@ -3086,9 +3125,13 @@ export function Bridge() {
               </p>
             )}
           </section>
-          <p className={styles.address}>Recipient: {validateRecipient(recipient, destination)}</p>
+          <p className={styles.address}>
+            Recipient: <bdi dir="ltr">{validateRecipient(recipient, destination)}</bdi>
+          </p>
           {reviewed.quote.source.issuer && reviewed.quote.source.id !== USDC.id && (
-            <p className={styles.address}>Source issuer: {reviewed.quote.source.issuer}</p>
+            <p className={styles.address}>
+              Source issuer: <bdi dir="ltr">{reviewed.quote.source.issuer}</bdi>
+            </p>
           )}
           {reviewApproval && (
             <ApprovalDetails

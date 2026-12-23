@@ -287,12 +287,18 @@ export function ApprovalDetails({
     <>
       <details className={styles.assetNote}>
         <summary>Wallet approval details</summary>
-        <div>Network: {approval.network}</div>
+        <div>
+          Network: <bdi dir="ltr">{approval.network}</bdi>
+        </div>
         <div>
           Operation:{" "}
           {approval.operation === "claim-settlement" ? "Claim settlement" : approval.operation}
         </div>
-        {issuer && <div>Source issuer: {issuer}</div>}
+        {issuer && (
+          <div>
+            Source issuer: <bdi dir="ltr">{issuer}</bdi>
+          </div>
+        )}
         {approval.reviewedAt && (
           <div>
             Review generated:{" "}

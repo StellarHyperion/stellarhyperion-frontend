@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import styles from "../bridge/AssetPicker.module.css";
+import { sortInReadingOrder } from "../../lib/reading-order";
 import { usePrefersReducedMotion } from "./motion";
 
 export function Dialog({
@@ -87,16 +88,25 @@ export function Dialog({
         if (!first || !last) {
           event.preventDefault();
           heading.current?.focus();
-        } else if (
-          event.shiftKey &&
-          (active === first || !controls.includes(active as HTMLElement))
-        ) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && active === last) {
-          event.preventDefault();
-          first.focus();
+          return;
         }
+        // Tab follows the visible layout: top to bottom, then right to left in an RTL dialog.
+        const direction = getComputedStyle(dialog).direction === "rtl" ? "rtl" : "ltr";
+        const ordered = sortInReadingOrder(
+          controls,
+          (control) => control.getBoundingClientRect(),
+          direction,
+        );
+        const current = ordered.indexOf(active as HTMLElement);
+        event.preventDefault();
+        if (current === -1) {
+          (event.shiftKey ? last : first).focus();
+          return;
+        }
+        const nextIndex = event.shiftKey
+          ? (current - 1 + ordered.length) % ordered.length
+          : (current + 1) % ordered.length;
+        ordered[nextIndex]?.focus();
       }}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose?.();
