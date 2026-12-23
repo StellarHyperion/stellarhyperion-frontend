@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { parseAxelarFeeEstimate } from "../../../lib/provider-fee";
 import { relayBudget } from "../../../lib/relay-budget";
-import { feeRequestGuard, feeRequestIssue, validateFeeRequest } from "../../../lib/fee-request-guard";
+import {
+  feeRequestGuard,
+  feeRequestIssue,
+  validateFeeRequest,
+} from "../../../lib/fee-request-guard";
+import { resolveFeeProviderEndpoint } from "../../../lib/fee-provider-capabilities";
 
 // The fee API expects a method in the JSON body. Its /gmp/estimateITSFee path returns help text.
 export async function GET(request?: Request) {
@@ -13,6 +18,9 @@ export async function GET(request?: Request) {
       return rejectedRequest(error);
     }
   }
+
+  const endpoint = resolveFeeProviderEndpoint("relay");
+  if (!endpoint) return unavailableResponse();
 
   const admission = feeRequestGuard.acquire();
   if ("retryAfter" in admission) {
@@ -33,7 +41,7 @@ export async function GET(request?: Request) {
     const signal = request?.signal
       ? AbortSignal.any([request.signal, AbortSignal.timeout(15_000)])
       : AbortSignal.timeout(15_000);
-    const response = await fetch("https://testnet.api.gmp.axelarscan.io", {
+    const response = await fetch(endpoint, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
