@@ -109,6 +109,14 @@ import styles from "./Bridge.module.css";
 import { amountLabel, phaseMessage, recoveryMessage } from "../../lib/messages";
 import { runtimeSigningAvailable } from "../../lib/runtime-capabilities";
 import {
+  nextRouteCapabilityChange,
+  routeAvailabilityExplanation,
+  routeCapabilityKey,
+  routeCapabilityState,
+  type RouteCapabilityChange,
+  type RouteCapabilityTracker,
+} from "../../lib/route-availability";
+import {
   useMessages,
   useRuntimeCapabilities,
   useTranslations,
@@ -1483,6 +1491,32 @@ export function Bridge() {
     !locked &&
     simulatedState?.key !== simKey;
   const chain = destinationFor(destination);
+  const capabilityKey = routeCapabilityKey(destination, route);
+  const capabilityState = routeCapabilityState(runtime.capabilities, route);
+  const capabilityTracker = useRef<RouteCapabilityTracker | null>(null);
+  const [capabilityChange, setCapabilityChange] = useState<{
+    key: string;
+    change: RouteCapabilityChange;
+  } | null>(null);
+  useEffect(() => {
+    const next = nextRouteCapabilityChange(
+      capabilityTracker.current,
+      capabilityKey,
+      capabilityState,
+    );
+    capabilityTracker.current = next.tracker;
+    setCapabilityChange(next.change ? { key: capabilityKey, change: next.change } : null);
+  }, [capabilityKey, capabilityState]);
+  const capabilityChangeForRoute =
+    capabilityChange?.key === capabilityKey && capabilityChange.change.current === capabilityState
+      ? capabilityChange.change
+      : null;
+  const routeAvailability = routeAvailabilityExplanation({
+    destinationName: chain.name,
+    route,
+    state: capabilityState,
+    change: capabilityChangeForRoute,
+  });
   const waitController = useRef<AbortController | null>(null);
   const waitGeneration = useRef(0);
   const [shareStatus, setShareStatus] = useState<string | null>(null);
@@ -2309,6 +2343,16 @@ export function Bridge() {
         {checkpointStorageError && (
           <p role="alert" className={styles.error}>
             {checkpointStorageError}
+          </p>
+        )}
+        {routeAvailability && (
+          <p
+            id="route-availability-change"
+            role="status"
+            className={styles.reviewNote}
+            data-route-availability={capabilityState}
+          >
+            {routeAvailability}
           </p>
         )}
         {!error && !wallet.error && !wallet.networkMismatch && quoteError && quoteDiagnostic ? (
