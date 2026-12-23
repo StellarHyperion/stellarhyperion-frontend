@@ -10,9 +10,10 @@ The home sky loads its local artwork after the bridge becomes available. Its sin
 
 ## Changes since October 12, 2026
 
-- Replaced simulated transfer submission with real Soroban construction, simulation, wallet signing and broadcast. Live Axelar and Circle fee estimates are reviewed before signing.
-- Added liquid Stellar asset conversion, trustline creation and paid ITS/CCTP routes, with saved signed hashes and recovery that checks uncertain outcomes before another submission.
-- Replaced the wallet-kit bundle with direct Freighter, Albedo, xBull and LOBSTR SDKs, checked transaction signatures, and updated Next.js to 16.4.3. Activity now displays independently verified destination payouts and genuine claims.
+- Added an explicit Reset draft action that clears only unsigned form state. The connected wallet, selected network and route, source asset and any saved recovery record stay untouched.
+- Added right-to-left layout with logical placement, bidi-isolated addresses, hashes and exact amounts, and reading-order-aware dialog keyboard focus.
+- Added a route availability notice that explains a capability change and keeps the user's selected network and route.
+- Added one copy-safe recipient format example for the empty destination field.
 
 ## Assets and routes
 
