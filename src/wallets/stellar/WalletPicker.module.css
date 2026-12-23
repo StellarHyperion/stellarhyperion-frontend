@@ -20,7 +20,7 @@
   min-height: 44px;
   grid-column: 1;
   grid-row: 1;
-  text-align: left;
+  text-align: start;
   background: transparent;
   border: 0;
   color: var(--text-primary);

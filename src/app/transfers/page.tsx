@@ -179,7 +179,7 @@ function TransfersPageContent({ address }: { address?: string | null }) {
             return (
               <article className={styles.localReference} key={reference.checkpoint.txHash}>
                 <Link href={`/transfers/${reference.checkpoint.txHash}`}>
-                  {reference.checkpoint.txHash}
+                  <bdi dir="ltr">{reference.checkpoint.txHash}</bdi>
                 </Link>
                 <p>
                   {reference.sourceStatus === "confirmed"
@@ -205,6 +205,7 @@ function TransfersPageContent({ address }: { address?: string | null }) {
       )}
       <input
         className={styles.searchInput}
+        dir="ltr"
         aria-label="Search indexed transfers"
         placeholder="Transaction, recipient or nonce"
         value={search}
@@ -222,6 +223,7 @@ function TransfersPageContent({ address }: { address?: string | null }) {
             Asset identity
             <input
               className={styles.searchInput}
+              dir="ltr"
               aria-label="Filter by exact asset identity"
               placeholder="Issuer or token address"
               value={asset}
@@ -234,6 +236,7 @@ function TransfersPageContent({ address }: { address?: string | null }) {
             Deployment revision
             <input
               className={styles.searchInput}
+              dir="ltr"
               aria-label="Filter by deployment revision"
               placeholder="Router or revision"
               value={deployment}

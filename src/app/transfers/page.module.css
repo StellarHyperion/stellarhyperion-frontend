@@ -101,4 +101,5 @@
   min-block-size: var(--tap-target);
   font-family: var(--face-mono);
   font-size: var(--type-mono-sm-size);
+  unicode-bidi: isolate;
 }

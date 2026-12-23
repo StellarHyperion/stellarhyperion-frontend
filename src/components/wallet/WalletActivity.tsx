@@ -149,7 +149,10 @@ export default function WalletActivity({
                   target="_blank"
                   rel="noreferrer"
                 >
-                  {title} <span className="mono">{shortenTxHash(hash)}</span>
+                  {title}{" "}
+                  <span className="mono" dir="ltr">
+                    {shortenTxHash(hash)}
+                  </span>
                 </a>
               )}
               <p>

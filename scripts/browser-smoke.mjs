@@ -630,6 +630,122 @@ try {
       window.dispatchEvent(new Event("hyperion:pending-transfer"));
     });
   }
+  // Right-to-left layout: identities keep their exact character order, Tab follows the visible
+  // layout, and review plus activity stay usable without horizontal overflow.
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.goto(origin, { waitUntil: "networkidle" });
+  await page.evaluate(() => {
+    document.documentElement.dir = "rtl";
+  });
+  await page.getByRole("heading", { name: "Bridge assets" }).waitFor();
+  const rtlRecipient = page.getByLabel("Recipient on Ethereum Sepolia");
+  assert.equal(await rtlRecipient.getAttribute("dir"), "ltr");
+  const rtlRecipientAddress = `0x${"a1".repeat(20)}`;
+  await rtlRecipient.fill(rtlRecipientAddress);
+  assert.strictEqual(await rtlRecipient.inputValue(), rtlRecipientAddress);
+  assert.equal(await rtlRecipient.evaluate((node) => getComputedStyle(node).direction), "ltr");
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+    false,
+    "RTL bridge form has no horizontal overflow",
+  );
+  await capture(page, "rtl-bridge-form", "rtl-bridge-form");
+  await page.getByRole("button", { name: "Choose destination network and token" }).click();
+  const rtlDestination = page.getByRole("dialog", { name: "Choose a destination" });
+  await rtlDestination.waitFor();
+  assert.equal(await rtlDestination.evaluate((node) => getComputedStyle(node).direction), "rtl");
+  const rtlEthereum = rtlDestination.getByRole("button", { name: /Ethereum Sepolia/ });
+  const rtlBase = rtlDestination.getByRole("button", { name: /Base Sepolia/ });
+  const [rtlEthereumBox, rtlBaseBox] = await Promise.all([
+    rtlEthereum.boundingBox(),
+    rtlBase.boundingBox(),
+  ]);
+  assert.ok(
+    rtlEthereumBox && rtlBaseBox && rtlEthereumBox.x > rtlBaseBox.x,
+    "RTL destination choices start at the right",
+  );
+  await rtlEthereum.focus();
+  await page.keyboard.press("Tab");
+  assert.match(
+    await page.evaluate(() => document.activeElement?.textContent ?? ""),
+    /Base Sepolia/,
+    "Tab follows the visible RTL destination order",
+  );
+  await page.keyboard.press("Escape");
+  await rtlDestination.waitFor({ state: "hidden" });
+
+  const rtlCheckpointRecipient = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8";
+  const rtlCheckpointHash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+  await page.evaluate(
+    ({ routerValue, recipientValue, hashValue }) => {
+      localStorage.setItem(
+        "hyperion.testnet.pending-transfer",
+        JSON.stringify({
+          router: routerValue,
+          account: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+          recipient: recipientValue,
+          destination: "sepolia",
+          route: 1,
+          bridgeAmount: "10000000",
+          stage: "bridge",
+          txHash: hashValue,
+        }),
+      );
+      window.dispatchEvent(new Event("hyperion:pending-transfer"));
+    },
+    {
+      routerValue: router,
+      recipientValue: rtlCheckpointRecipient,
+      hashValue: rtlCheckpointHash,
+    },
+  );
+  await savedRecord.click();
+  const rtlRecovery = page.getByRole("dialog", { name: "Check your transfer" });
+  await rtlRecovery.waitFor();
+  assert.equal(await rtlRecovery.evaluate((node) => getComputedStyle(node).direction), "rtl");
+  assert.match(
+    await rtlRecovery.innerText(),
+    new RegExp(`Recipient: ${rtlCheckpointRecipient}`),
+    "RTL recovery keeps the recipient in exact character order",
+  );
+  await capture(page, "rtl-review-recovery", "rtl-review-recovery");
+  await rtlRecovery.getByText("Transaction details", { exact: true }).click();
+  const rtlHash = rtlRecovery.locator("code").first();
+  assert.equal(await rtlHash.textContent(), rtlCheckpointHash);
+  assert.equal(await rtlHash.evaluate((node) => getComputedStyle(node).direction), "ltr");
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+    false,
+    "RTL recovery has no horizontal overflow",
+  );
+  await page.evaluate(() => {
+    localStorage.removeItem("hyperion.testnet.pending-transfer");
+    window.dispatchEvent(new Event("hyperion:pending-transfer"));
+  });
+
+  await page.goto(`${origin}/transfers`, { waitUntil: "networkidle" });
+  await page.evaluate(() => {
+    document.documentElement.dir = "rtl";
+  });
+  await page.getByRole("heading", { name: "Transfer history" }).waitFor();
+  assert.equal(await page.getByLabel("Search indexed transfers").getAttribute("dir"), "ltr");
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+    false,
+    "RTL activity has no horizontal overflow",
+  );
+  await capture(page, "rtl-activity", "rtl-activity");
+  await page.goto(`${origin}/transfers/${fixtureHash}`, { waitUntil: "networkidle" });
+  await page.evaluate(() => {
+    document.documentElement.dir = "rtl";
+  });
+  await page.getByRole("heading", { name: "Transaction status" }).waitFor();
+  assert.equal(await page.locator("p.mono").first().getAttribute("dir"), "ltr");
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+    false,
+    "RTL transfer detail has no horizontal overflow",
+  );
   assert.deepEqual(errors, [], "Uncaught browser errors");
   assert.deepEqual(
     submissionCalls,

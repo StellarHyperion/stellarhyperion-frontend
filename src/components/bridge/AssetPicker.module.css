@@ -17,13 +17,15 @@
   backdrop-filter: blur(10px);
 }
 .dialog[data-placement="end"] {
-  inset: 0 0 0 auto;
+  inset-block: 0;
+  inset-inline: auto 0;
   margin: 0;
   width: min(100%, 27rem);
   height: 100dvh;
   max-height: none;
   border-radius: 0;
-  border-width: 0 0 0 1px;
+  border-width: 0;
+  border-inline-start-width: 1px;
 }
 .content {
   padding: clamp(12px, 4vw, 24px);
@@ -112,6 +114,7 @@
   color: var(--text-secondary);
 }
 .search input {
+  direction: ltr;
   background: transparent;
   color: var(--text-primary);
   border: 0;
@@ -189,6 +192,12 @@
   flex: 1;
   min-width: 0;
 }
+.option > svg:last-child {
+  flex-shrink: 0;
+}
+:dir(rtl) .option > svg:last-child:not(:first-child) {
+  transform: scaleX(-1);
+}
 .option strong {
   font-size: 0.875rem;
   font-weight: 500;
@@ -242,7 +251,8 @@
 .issuerDetails dl {
   display: grid;
   gap: 6px;
-  margin: 8px 0 0 48px;
+  margin-block-start: 8px;
+  margin-inline-start: 48px;
 }
 .issuerDetails dl div {
   display: grid;
@@ -271,6 +281,8 @@
   font: inherit;
   overflow-wrap: anywhere;
   user-select: all;
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 .copyAddress button {
   min-inline-size: 44px;
@@ -343,9 +355,17 @@
   .dialog[data-placement="end"][open]:not([data-reduced-motion="true"]) {
     animation-name: slideDrawer;
   }
+  .dialog[data-placement="end"]:dir(rtl)[open]:not([data-reduced-motion="true"]) {
+    animation-name: slideDrawerRtl;
+  }
   @keyframes slideDrawer {
     from {
       transform: translateX(100%);
+    }
+  }
+  @keyframes slideDrawerRtl {
+    from {
+      transform: translateX(-100%);
     }
   }
   @keyframes open {

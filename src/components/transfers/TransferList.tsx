@@ -54,7 +54,7 @@ export function TransferList({ transfers }: TransferListProps): ReactElement {
                 {getEvidenceAwareStage(t)}
               </span>
             </div>
-            <time className={styles.timestamp} dateTime={t.origin.observedAt}>
+            <time className={styles.timestamp} dir="ltr" dateTime={t.origin.observedAt}>
               {new Date(t.origin.observedAt).toLocaleString()}
             </time>
           </div>
@@ -63,7 +63,7 @@ export function TransferList({ transfers }: TransferListProps): ReactElement {
             <div className={styles.legBlock}>
               <span className={styles.legLabel}>origin</span>
               <span className={styles.chainName}>{t.origin.chain}</span>
-              <span className={styles.addressMono}>
+              <span className={styles.addressMono} dir="ltr">
                 <span>from {shortenAddress(t.origin.sender)}</span>
                 <a
                   href={getExplorerUrl(t.origin.chain, "address", t.origin.sender)}
@@ -98,6 +98,7 @@ export function TransferList({ transfers }: TransferListProps): ReactElement {
               <span className={styles.chainName}>{t.destination.chain}</span>
               <span
                 className={styles.addressMono}
+                dir="ltr"
                 title={formatTokenIdentity(
                   t.destination.token,
                   t.destination.symbol,
@@ -113,7 +114,7 @@ export function TransferList({ transfers }: TransferListProps): ReactElement {
                   t.destination.representation,
                 )}
               </span>
-              <span className={styles.addressMono}>
+              <span className={styles.addressMono} dir="ltr">
                 <span>to {shortenAddress(t.destination.recipient)}</span>
                 <a
                   href={getExplorerUrl(t.destination.chain, "address", t.destination.recipient)}
@@ -193,7 +194,7 @@ export function TransferList({ transfers }: TransferListProps): ReactElement {
 
           <div className={styles.cardBottom}>
             <div className={styles.amountGroup}>
-              <span className={styles.netAmount}>
+              <span className={styles.netAmount} dir="ltr">
                 <small className={styles.amountLabel}>
                   {hasVerifiedDestinationEvidence(t) && t.destination.amount
                     ? "Actual received"
@@ -211,7 +212,7 @@ export function TransferList({ transfers }: TransferListProps): ReactElement {
                   </>
                 )}
               </span>
-              <span className={styles.feeAmount}>
+              <span className={styles.feeAmount} dir="ltr">
                 (fee: {formatTokenAmount(t.origin.fee, t.origin.decimals)}{" "}
                 {t.origin.symbol ?? "token"})
               </span>

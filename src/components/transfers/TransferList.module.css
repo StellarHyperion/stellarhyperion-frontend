@@ -88,6 +88,8 @@
   font-family: var(--face-mono);
   font-size: var(--type-mono-sm-size);
   color: var(--text-data);
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 
 .cardBody {
@@ -126,6 +128,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 0.25rem;
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 
 .explorerLink {
@@ -196,6 +200,8 @@
   font-size: var(--type-figure-size);
   font-weight: var(--type-figure-weight);
   color: var(--text-primary);
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 .amountLabel {
   font-family: var(--face-display);
@@ -208,6 +214,8 @@
   font-family: var(--face-mono);
   font-size: var(--type-mono-sm-size);
   color: var(--text-data);
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 
 .inspectAction {

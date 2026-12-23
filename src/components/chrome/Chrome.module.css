@@ -79,6 +79,12 @@
 .navLinks[data-section="recover"]::before {
   transform: translateX(200%);
 }
+:dir(rtl) .navLinks[data-section="transfers"]::before {
+  transform: translateX(-100%);
+}
+:dir(rtl) .navLinks[data-section="recover"]::before {
+  transform: translateX(-200%);
+}
 .navLink {
   min-block-size: 44px;
   display: grid;

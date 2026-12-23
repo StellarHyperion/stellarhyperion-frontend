@@ -116,6 +116,9 @@
   letter-spacing: -0.05em;
   line-height: 1.3;
   padding: 0;
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
 }
 .amountRow input::placeholder,
 .emptyAmount {
@@ -154,7 +157,8 @@
   flex-shrink: 0;
   border: 1px solid var(--edge-color-strong);
   border-radius: 999px;
-  padding: 5px 10px 5px 5px;
+  padding-block: 5px;
+  padding-inline: 5px 10px;
   background: var(--surface-raised);
   color: var(--text-primary);
   font: inherit;
@@ -330,6 +334,9 @@
   letter-spacing: -0.05em;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: start;
 }
 .recipientField {
   display: grid;
@@ -357,6 +364,10 @@
 }
 .recipientField input::placeholder {
   color: var(--text-secondary);
+}
+.recipientField input {
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 .assetPanel[data-invalid="true"],
 .recipientField input[aria-invalid="true"] {
@@ -395,6 +406,9 @@
 }
 .primary:hover:not(:disabled) > svg:last-child {
   transform: translate(2px, -2px);
+}
+:dir(rtl) .primary:hover:not(:disabled) > svg:last-child {
+  transform: translate(-2px, -2px);
 }
 @media (prefers-reduced-motion: no-preference) {
   .primary:hover:not(:disabled),
@@ -756,6 +770,12 @@
   font-size: 0.6875rem;
   overflow-wrap: anywhere;
   line-height: 1.7;
+}
+.address bdi,
+.summary dd bdi,
+.reviewTotal bdi {
+  font-variant-numeric: tabular-nums;
+  unicode-bidi: isolate;
 }
 .recovery {
   width: min(100%, 44rem);

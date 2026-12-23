@@ -74,6 +74,7 @@
 .asset div:last-child {
   text-align: end;
   font-variant-numeric: tabular-nums;
+  unicode-bidi: isolate;
 }
 
 .asset strong,

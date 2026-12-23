@@ -49,7 +49,7 @@ export function CopyableAddress({ value, label }: { value: string; label: string
   const failed = copyStatus?.value === value && copyStatus.state === "failed";
   return (
     <span className={styles.copyAddress}>
-      <code tabIndex={0} aria-label={`Full ${label}`}>
+      <code tabIndex={0} dir="ltr" aria-label={`Full ${label}`}>
         {value}
       </code>
       <button type="button" aria-label={`Copy ${label}`} onClick={() => void copy()}>
@@ -66,6 +66,7 @@ export function CopyableAddress({ value, label }: { value: string; label: string
           <input
             ref={inputRef}
             type="text"
+            dir="ltr"
             readOnly
             value={value}
             aria-label={`Full ${label} (fallback)`}
@@ -149,6 +150,7 @@ export function SourceAssetPicker({
         <Search size={17} aria-hidden="true" />
         <input
           aria-label="Search Stellar assets"
+          dir="ltr"
           autoFocus
           placeholder="Token code or issuer address"
           value={query}
@@ -205,11 +207,15 @@ export function SourceAssetPicker({
                 <span>
                   <strong>{asset.code}</strong>
                   <small>
-                    {asset.id === USDC.id
-                      ? "Circle USDC"
-                      : asset.issuer
-                        ? `${asset.issuer.slice(0, 7)}...${asset.issuer.slice(-7)}`
-                        : "Stellar Lumens"}
+                    {asset.id === USDC.id ? (
+                      "Circle USDC"
+                    ) : asset.issuer ? (
+                      <bdi dir="ltr">
+                        {`${asset.issuer.slice(0, 7)}...${asset.issuer.slice(-7)}`}
+                      </bdi>
+                    ) : (
+                      "Stellar Lumens"
+                    )}
                   </small>
                 </span>
                 <span className={styles.balance}>

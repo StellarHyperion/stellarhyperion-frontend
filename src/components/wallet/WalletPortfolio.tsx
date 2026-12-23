@@ -37,7 +37,7 @@ export default function WalletPortfolio({ account }: { account: string }) {
           <p>{data?.unpriced ? "Priced holdings" : "Estimated total"}</p>
           {data && (data.holdings.length === 0 || data.holdings.length > data.unpriced) ? (
             <strong>
-              {formatUnits(data.valuedTotal, 7)} <small>testnet USDC</small>
+              <bdi dir="ltr">{formatUnits(data.valuedTotal, 7)}</bdi> <small>testnet USDC</small>
             </strong>
           ) : (
             !pending && <strong>Unavailable</strong>
@@ -71,14 +71,18 @@ export default function WalletPortfolio({ account }: { account: string }) {
               <div>
                 <strong>{asset.code}</strong>
                 <span title={asset.issuer ?? undefined}>
-                  {asset.issuer
-                    ? `${asset.issuer.slice(0, 6)}…${asset.issuer.slice(-4)}`
-                    : "Stellar"}
+                  {asset.issuer ? (
+                    <bdi dir="ltr">{`${asset.issuer.slice(0, 6)}…${asset.issuer.slice(-4)}`}</bdi>
+                  ) : (
+                    "Stellar"
+                  )}
                 </span>
               </div>
               <div>
-                <strong>{formatUnits(balance, 7)}</strong>
-                <span>{value === null ? "Not priced" : `${formatUnits(value, 7)} USDC`}</span>
+                <strong dir="ltr">{formatUnits(balance, 7)}</strong>
+                <span dir="ltr">
+                  {value === null ? "Not priced" : `${formatUnits(value, 7)} USDC`}
+                </span>
               </div>
             </li>
           ))}

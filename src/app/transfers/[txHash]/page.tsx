@@ -88,7 +88,7 @@ function TransferDetailContent({ txHash }: { txHash: string }) {
     <Column>
       <Link href="/transfers">Back to transfer history</Link>
       <h1 className="display">Transaction status</h1>
-      <p className="mono" style={{ overflowWrap: "anywhere" }}>
+      <p className="mono" dir="ltr" style={{ overflowWrap: "anywhere" }}>
         {txHash}
       </p>
       {(loading || refreshing) && <p role="status">Checking fresh chain and indexer status...</p>}
@@ -156,12 +156,14 @@ function TransferDetailContent({ txHash }: { txHash: string }) {
           </p>
           <p style={{ overflowWrap: "anywhere" }}>
             Destination token:{" "}
-            {formatTokenIdentity(
-              record.destination.token,
-              record.destination.symbol,
-              record.destination.decimals,
-              record.destination.representation,
-            )}
+            <bdi dir="ltr">
+              {formatTokenIdentity(
+                record.destination.token,
+                record.destination.symbol,
+                record.destination.decimals,
+                record.destination.representation,
+              )}
+            </bdi>
           </p>
           <p>
             Bridged before relay fees:{" "}
@@ -178,7 +180,9 @@ function TransferDetailContent({ txHash }: { txHash: string }) {
               values.
             </p>
           )}
-          <p style={{ overflowWrap: "anywhere" }}>Recipient: {record.destination.recipient}</p>
+          <p style={{ overflowWrap: "anywhere" }}>
+            Recipient: <bdi dir="ltr">{record.destination.recipient}</bdi>
+          </p>
           {record.proofRevision && record.proofRevision.status !== "valid" && (
             <section aria-label="Proof revision notice">
               <p role="status">

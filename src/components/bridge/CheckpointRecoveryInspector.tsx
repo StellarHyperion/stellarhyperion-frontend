@@ -71,6 +71,7 @@ export function CheckpointRecoveryInspector({ checkpoint }: { checkpoint: Transf
       <label htmlFor="recovery-import">{message("recoveryMetadata")}</label>
       <textarea
         id="recovery-import"
+        dir="ltr"
         aria-describedby="recovery-import-help"
         maxLength={16384}
         value={raw}
