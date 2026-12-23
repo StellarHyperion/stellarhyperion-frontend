@@ -8,6 +8,7 @@ const outOfRangeTimestamp = readFileSync(
 );
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
@@ -25,26 +26,25 @@ describe("relay fee API", () => {
       expectedEstimate: "9007199254740993",
       expectedAmount: "9907919180215093",
     },
-  ])("serializes exact $format provider amounts", async ({
-    providerAmount,
-    expectedEstimate,
-    expectedAmount,
-  }) => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(new Response(providerAmount, { status: 200 })),
-    );
+  ])(
+    "serializes exact $format provider amounts",
+    async ({ providerAmount, expectedEstimate, expectedAmount }) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(new Response(providerAmount, { status: 200 })),
+      );
 
-    const response = await GET();
+      const response = await GET();
 
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({
-      amount: expectedAmount,
-      estimatedAmount: expectedEstimate,
-      token: "XLM",
-      decimals: 7,
-    });
-  });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        amount: expectedAmount,
+        estimatedAmount: expectedEstimate,
+        token: "XLM",
+        decimals: 7,
+      });
+    },
+  );
 
   it.each(["1e3", "1.0"])(
     "does not quote unsupported numeric formatting: %s",
@@ -64,9 +64,7 @@ describe("relay fee API", () => {
   );
 
   it("reports timestamped upstream fees as unavailable instead of accepting their amount", async () => {
-    const request = vi
-      .fn()
-      .mockResolvedValue(new Response(outOfRangeTimestamp, { status: 200 }));
+    const request = vi.fn().mockResolvedValue(new Response(outOfRangeTimestamp, { status: 200 }));
     vi.stubGlobal("fetch", request);
 
     const response = await GET();
@@ -106,10 +104,7 @@ describe("relay fee API", () => {
       diagnostics: { provider: "axelar", estimateStatus: "unavailable" },
     });
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(new Response('"1000001"', { status: 200 })),
-    );
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response('"1000001"', { status: 200 })));
     const clean = await GET(new Request("http://localhost/api/relay-fee"));
     expect(clean.status).toBe(200);
     expect(await clean.json()).toMatchObject({
@@ -120,5 +115,20 @@ describe("relay fee API", () => {
     });
 
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns unavailable without calling fetch when the relay endpoint is unconfigured", async () => {
+    vi.stubEnv("HYPERION_RELAY_FEE_API_URL", "");
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+
+    const response = await GET(new Request("http://localhost/api/relay-fee"));
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({
+      diagnostics: { provider: "axelar", estimateStatus: "unavailable" },
+    });
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });

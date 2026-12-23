@@ -35,9 +35,10 @@ Verify that the running preview serves the expected contract deployment record r
    ```
 
    Confirm:
-   - HTTP `200` with `Cache-Control: no-store` and JSON body `{ "identity": { ... } }`.
+   - HTTP `200` with `Cache-Control: no-store` and JSON body `{ "identity": { ... }, "feeProviders": { "readOnly": true, "methods": { ... } } }`.
    - `identity.chain` is `"stellar-testnet"`.
    - `identity.router`, `identity.token`, `identity.wasmHash`, `identity.commit`, and `identity.deployedLedger` match `src/config/testnet-deployment.json` for the commit under review.
+   - `feeProviders` reports only which optional quote methods (`relay`, `cctp`) are configured (`configured` / `unconfigured`), without exposing endpoints or credentials or asserting live quote or lane usability.
 
 3. **Revision-mismatch safety**: Confirm the client checks `/api/deployment` at startup and on focus/visibility changes. When a deployment identity mismatch occurs, unsigned quotes and open reviews must be invalidated and the `Deployment revision` reload notice must appear without requesting wallet access or signing.
 
