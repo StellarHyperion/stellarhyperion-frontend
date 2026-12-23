@@ -108,6 +108,7 @@ import {
 import styles from "./Bridge.module.css";
 import { amountLabel, phaseMessage, recoveryMessage } from "../../lib/messages";
 import { runtimeSigningAvailable } from "../../lib/runtime-capabilities";
+import { RECIPIENT_FORMAT_EXAMPLES, shouldShowRecipientExample } from "../../lib/recipient-format";
 import {
   useMessages,
   useRuntimeCapabilities,
@@ -1468,6 +1469,7 @@ export function Bridge() {
   const recipientReady = recipient.trim() !== "" && recipientError === null;
   const valid = amountValidation.valid && recipientReady;
   const recipientHint = amountValidation.valid && !recipient.trim() && !locked;
+  const recipientExample = shouldShowRecipientExample(recipient, locked);
   const fetching =
     runtimeReady &&
     amountValidation.valid &&
@@ -2249,8 +2251,15 @@ export function Bridge() {
             aria-label={`Recipient on ${chain.name}`}
             aria-invalid={!!recipientError}
             aria-describedby={
-              recipientError ? "recipient-error" : recipientHint ? "recipient-next" : undefined
+              [
+                recipientError ? "recipient-error" : null,
+                recipientHint ? "recipient-next" : null,
+                recipientExample ? "recipient-format-example" : null,
+              ]
+                .filter(Boolean)
+                .join(" ") || undefined
             }
+            dir="ltr"
             autoComplete="off"
             spellCheck={false}
             placeholder="0x..."
@@ -2266,6 +2275,13 @@ export function Bridge() {
           <span id="recipient-error" className="visuallyHidden" aria-live="polite">
             {recipientError}
           </span>
+          {recipientExample &&
+            RECIPIENT_FORMAT_EXAMPLES.map(({ format, example }) => (
+              <p key={format} id="recipient-format-example" className={styles.recipientExample}>
+                <span>{format} example. This is not your wallet:</span>
+                <code dir="ltr">{example}</code>
+              </p>
+            ))}
           {recipientHint && (
             <p id="recipient-next" className={styles.reviewNote}>
               Enter a wallet address on {chain.name} to review the transfer.
