@@ -1,9 +1,14 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  canResetUnsignedBridgeDraft,
   hasUnsignedBridgeDraft,
   resetUnsignedBridgeDraft,
   type UnsignedBridgeDraft,
 } from "../src/lib/bridge-draft";
+
+const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf-8");
 
 const emptyDraft: UnsignedBridgeDraft = {
   amount: "",
@@ -23,6 +28,14 @@ describe("unsigned bridge draft reset", () => {
     expect(hasUnsignedBridgeDraft({ ...emptyDraft, reviewed: true })).toBe(true);
     expect(hasUnsignedBridgeDraft({ ...emptyDraft, quoteDiff: true })).toBe(true);
     expect(hasUnsignedBridgeDraft({ ...emptyDraft, simulated: true })).toBe(true);
+  });
+
+  it("allows reset only for an idle unsigned draft without a recoverable operation", () => {
+    const draft = { ...emptyDraft, amount: "1" };
+    expect(canResetUnsignedBridgeDraft(draft, false, false)).toBe(true);
+    expect(canResetUnsignedBridgeDraft(emptyDraft, false, false)).toBe(false);
+    expect(canResetUnsignedBridgeDraft(draft, true, false)).toBe(false);
+    expect(canResetUnsignedBridgeDraft(draft, false, true)).toBe(false);
   });
 
   it("clears amount, recipient and review fields only", () => {
@@ -54,5 +67,38 @@ describe("unsigned bridge draft reset", () => {
     expect(cleared.checkpoint).toBe(before.checkpoint);
     expect(before.amount).toBe("12.5");
     expect(hasUnsignedBridgeDraft(cleared)).toBe(false);
+  });
+
+  it("wires the explicit reset action without touching wallet, network or recovery", () => {
+    const bridge = read("src/components/bridge/Bridge.tsx");
+    const resetDraft =
+      /const resetDraft = useCallback\(\(\) => \{[\s\S]*?\}, \[canResetDraft, draftState, invalidateQuote\]\);/.exec(
+        bridge,
+      );
+    expect(resetDraft).not.toBeNull();
+    expect(resetDraft?.[0]).toContain("if (!canResetDraft) return;");
+    for (const cleared of [
+      "setAmount(cleared.amount)",
+      "setRecipient(cleared.recipient)",
+      "setReviewing(cleared.reviewing)",
+      "setReviewed(null)",
+      "setQuoteDiff(null)",
+      "setSimulatedState(null)",
+      "invalidateQuote()",
+    ])
+      expect(resetDraft?.[0]).toContain(cleared);
+    for (const kept of [
+      "setDestination",
+      "setRoute",
+      "setSource",
+      "disconnect",
+      "dismissCheckpoint",
+      "commitCheckpoint",
+    ])
+      expect(resetDraft?.[0]).not.toContain(kept);
+    expect(bridge).toContain("!checkpoint && unsignedDraftPresent");
+    expect(bridge).toContain('id="reset-bridge-draft"');
+    expect(bridge).toContain('aria-describedby="reset-draft-help"');
+    expect(bridge).toContain("Keeps your wallet connection");
   });
 });

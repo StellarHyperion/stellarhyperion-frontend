@@ -122,6 +122,7 @@ import styles from "./Bridge.module.css";
 import { amountLabel, phaseMessage, recoveryMessage } from "../../lib/messages";
 import { runtimeSigningAvailable } from "../../lib/runtime-capabilities";
 import {
+  canResetUnsignedBridgeDraft,
   hasUnsignedBridgeDraft,
   resetUnsignedBridgeDraft,
   type UnsignedBridgeDraft,
@@ -1784,6 +1785,7 @@ export function Bridge() {
     [amount, recipient, reviewing, reviewed, quoteDiff, simulatedState],
   );
   const unsignedDraftPresent = hasUnsignedBridgeDraft(draftState);
+  const canResetDraft = canResetUnsignedBridgeDraft(draftState, busy, checkpoint !== null);
   const quickAmountBase =
     !locked && wallet.address && walletAsset && trustlineOk
       ? source.id === XLM.id
@@ -1914,7 +1916,7 @@ export function Bridge() {
     };
   }, []);
   const resetDraft = useCallback(() => {
-    if (busy || checkpoint) return;
+    if (!canResetDraft) return;
     const cleared = resetUnsignedBridgeDraft(draftState);
     setAmount(cleared.amount);
     setRecipient(cleared.recipient);
@@ -1928,7 +1930,7 @@ export function Bridge() {
     setShowAmountShortcuts(false);
     invalidateQuote();
     requestAnimationFrame(() => document.getElementById("send-amount")?.focus());
-  }, [busy, checkpoint, draftState, invalidateQuote]);
+  }, [canResetDraft, draftState, invalidateQuote]);
 
   useEffect(() => {
     if (!runtime.deploymentUpdateAvailable) return;
@@ -2693,15 +2695,22 @@ export function Bridge() {
           )}
         </div>
         {!checkpoint && unsignedDraftPresent && (
-          <button
-            id="reset-bridge-draft"
-            type="button"
-            className={styles.secondary}
-            disabled={busy}
-            onClick={resetDraft}
-          >
-            Reset draft
-          </button>
+          <>
+            <button
+              id="reset-bridge-draft"
+              type="button"
+              className={styles.secondary}
+              aria-describedby="reset-draft-help"
+              disabled={busy}
+              onClick={resetDraft}
+            >
+              Reset draft
+            </button>
+            <p id="reset-draft-help" className="visuallyHidden">
+              Clears the amount, recipient and unsigned review draft. Keeps your wallet connection,
+              selected network and route, and any saved recovery record.
+            </p>
+          </>
         )}
         {quote && (
           <details className={styles.routeDetails}>

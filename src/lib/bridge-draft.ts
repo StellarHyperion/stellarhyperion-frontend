@@ -27,6 +27,14 @@ export function hasUnsignedBridgeDraft(draft: UnsignedBridgeDraft): boolean {
   );
 }
 
+export function canResetUnsignedBridgeDraft(
+  draft: UnsignedBridgeDraft,
+  busy: boolean,
+  hasRecoverableSignedOperation: boolean,
+): boolean {
+  return !busy && !hasRecoverableSignedOperation && hasUnsignedBridgeDraft(draft);
+}
+
 /**
  * Clear only the unsigned form and review fields. Wallet connection, selected network and route,
  * source asset, and any recoverable signed operation stay exactly as supplied.
