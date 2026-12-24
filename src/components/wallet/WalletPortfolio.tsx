@@ -14,10 +14,8 @@ import {
 import styles from "./WalletPortfolio.module.css";
 
 const hiddenValue = "••••••";
-const OFFLINE_ERROR_MESSAGE =
-  "Network unavailable while offline. Check your connection and retry.";
-const NETWORK_ERROR_MESSAGE =
-  "Network unavailable. Wallet balances couldn't be loaded.";
+const OFFLINE_ERROR_MESSAGE = "Network unavailable while offline. Check your connection and retry.";
+const NETWORK_ERROR_MESSAGE = "Network unavailable. Wallet balances couldn't be loaded.";
 
 function formatRefreshedAt(timestamp: number): string {
   return new Date(timestamp).toLocaleTimeString([], {

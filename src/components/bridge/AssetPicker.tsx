@@ -250,8 +250,7 @@ export function SourceAssetPicker({
       controller.abort();
     };
   }, [query, queryVersion]);
-  const settledRemote =
-    remote?.key === query && remote.version === queryVersion ? remote : null;
+  const settledRemote = remote?.key === query && remote.version === queryVersion ? remote : null;
   const loading = !!query.trim() && !settledRemote;
   const defaults = [
     USDC,
@@ -262,9 +261,7 @@ export function SourceAssetPicker({
     ),
     ...balances.filter((a) => a.id === USDC.id || a.id === XLM.id),
   ].filter((asset, index, all) => all.findIndex((other) => other.id === asset.id) === index);
-  const rawAssets = query.trim()
-    ? settledRemote?.assets ?? []
-    : defaults;
+  const rawAssets = query.trim() ? (settledRemote?.assets ?? []) : defaults;
   const assets = useMemo(() => {
     const byIdentity = new Map<string, SourceAsset>();
     for (const asset of rawAssets) {
@@ -274,9 +271,7 @@ export function SourceAssetPicker({
     return [...byIdentity.values()];
   }, [rawAssets]);
   const recentIds = new Set(recentAssets.map((asset) => asset.id));
-  const defaultAssets = query.trim()
-    ? assets
-    : assets.filter((asset) => !recentIds.has(asset.id));
+  const defaultAssets = query.trim() ? assets : assets.filter((asset) => !recentIds.has(asset.id));
   const visibleAssets = defaultAssets.slice(0, pageLimit);
   const hasMore = defaultAssets.length > pageLimit;
   const exhausted = !loading && !hasMore && assets.length > 0;
@@ -345,9 +340,7 @@ export function SourceAssetPicker({
               {asset.id === USDC.id ? (
                 "Circle USDC"
               ) : asset.issuer ? (
-                <bdi dir="ltr">
-                  {`${asset.issuer.slice(0, 7)}...${asset.issuer.slice(-7)}`}
-                </bdi>
+                <bdi dir="ltr">{`${asset.issuer.slice(0, 7)}...${asset.issuer.slice(-7)}`}</bdi>
               ) : (
                 "Stellar Lumens"
               )}
@@ -467,11 +460,7 @@ export function SourceAssetPicker({
               <Clock3 size={14} aria-hidden="true" />
               Recently selected
             </h3>
-            <button
-              className={styles.clearHistory}
-              type="button"
-              onClick={clearRecentAssets}
-            >
+            <button className={styles.clearHistory} type="button" onClick={clearRecentAssets}>
               <Trash2 size={14} aria-hidden="true" />
               Clear history
             </button>
@@ -689,9 +678,7 @@ export function DestinationPicker({
         <span>
           <strong>USDC</strong>
           <small>Circle CCTP delivers native USDC, distinct from ITS</small>
-          <small>
-            {chain === destination && route === 0 ? "Current choice" : "Alternative"}
-          </small>
+          <small>{chain === destination && route === 0 ? "Current choice" : "Alternative"}</small>
           <small>{cctpAvailable ? "Available" : "Unavailable"}</small>
         </span>
         <ArrowUpRight size={18} aria-hidden="true" />
@@ -714,9 +701,7 @@ export function DestinationPicker({
               ? "Axelar ITS representation, distinct from native Circle USDC"
               : "Axelar ITS is configured for Sepolia"}
           </small>
-          <small>
-            {chain === destination && route === 1 ? "Current choice" : "Alternative"}
-          </small>
+          <small>{chain === destination && route === 1 ? "Current choice" : "Alternative"}</small>
           <small>{itsAvailable ? "Available" : "Unavailable"}</small>
         </span>
         <ChevronRight size={18} aria-hidden="true" />

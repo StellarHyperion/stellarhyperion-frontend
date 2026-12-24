@@ -79,10 +79,10 @@
 .navLinks[data-section="recover"]::before {
   transform: translateX(200%);
 }
-:dir(rtl) .navLinks[data-section="transfers"]::before {
+[dir="rtl"] .navLinks[data-section="transfers"]::before {
   transform: translateX(-100%);
 }
-:dir(rtl) .navLinks[data-section="recover"]::before {
+[dir="rtl"] .navLinks[data-section="recover"]::before {
   transform: translateX(-200%);
 }
 .navLink {

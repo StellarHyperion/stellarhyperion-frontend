@@ -524,7 +524,9 @@ function QuoteDetails({
           <div>
             <dt>Source token debit</dt>
             <dd>
-              <bdi dir="ltr">{amountLabel(breakdown.actualSourceDebit, 7, "USDC", translations)}</bdi>
+              <bdi dir="ltr">
+                {amountLabel(breakdown.actualSourceDebit, 7, "USDC", translations)}
+              </bdi>
             </dd>
           </div>
           <div>
@@ -700,11 +702,11 @@ function PathComparisonEvidence({
         {comparison.excludedPaths} excluded
       </summary>
       <p>
-        Selected exact output:{" "}
-        <bdi dir="ltr">{formatUnits(comparison.selectedOutput, 7)}</bdi> USDC. Candidates had to
-        match the requested source amount, source identity, and canonical USDC destination; the
-        reviewed transaction still spends no more than <bdi dir="ltr">{formatUnits(sourceMax, 7)}</bdi>{" "}
-        {sourceCode}. Equal outputs are resolved by issuer-qualified path identity.
+        Selected exact output: <bdi dir="ltr">{formatUnits(comparison.selectedOutput, 7)}</bdi>{" "}
+        USDC. Candidates had to match the requested source amount, source identity, and canonical
+        USDC destination; the reviewed transaction still spends no more than{" "}
+        <bdi dir="ltr">{formatUnits(sourceMax, 7)}</bdi> {sourceCode}. Equal outputs are resolved by
+        issuer-qualified path identity.
       </p>
       {comparison.diagnostics.length > 0 ? (
         <ul>

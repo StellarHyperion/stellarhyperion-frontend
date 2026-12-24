@@ -221,7 +221,7 @@
 .option > svg:last-child {
   flex-shrink: 0;
 }
-:dir(rtl) .option > svg:last-child:not(:first-child) {
+[dir="rtl"] .option > svg:last-child:not(:first-child) {
   transform: scaleX(-1);
 }
 .option strong {
@@ -420,7 +420,7 @@
   .dialog[data-placement="end"][open]:not([data-reduced-motion="true"]) {
     animation-name: slideDrawer;
   }
-  .dialog[data-placement="end"]:dir(rtl)[open]:not([data-reduced-motion="true"]) {
+  [dir="rtl"] .dialog[data-placement="end"][open]:not([data-reduced-motion="true"]) {
     animation-name: slideDrawerRtl;
   }
   @keyframes slideDrawer {

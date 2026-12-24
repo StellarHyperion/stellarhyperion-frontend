@@ -58,7 +58,8 @@ describe("right-to-left layout support", () => {
   const transferList = read("src/components/transfers/TransferList.tsx");
   const transferListCss = read("src/components/transfers/TransferList.module.css");
   const evidenceCss = read("src/components/transfers/EvidenceTimeline.module.css");
-  const smoke = read("scripts/browser-smoke.mjs");
+  const chromeCss = read("src/components/chrome/Chrome.module.css");
+  const browser = read("scripts/browser-rtl.mjs");
 
   it("isolates identifiers from surrounding text direction", () => {
     expect(globalsCss).toContain("unicode-bidi: isolate;");
@@ -79,10 +80,19 @@ describe("right-to-left layout support", () => {
   it("uses logical placement and direction-aware drawers", () => {
     expect(pickerCss).toContain("inset-inline: auto 0;");
     expect(pickerCss).toContain("border-inline-start-width: 1px;");
-    expect(pickerCss).toContain("margin-inline-start: 48px;");
+    expect(pickerCss).toContain("margin-inline-end: 2px;");
     expect(pickerCss).toContain("slideDrawerRtl");
-    expect(pickerCss).toContain(":dir(rtl)");
     expect(bridgeCss).toContain("padding-inline: 5px 10px;");
+  });
+
+  it("uses explicit right-to-left selectors that survive the CSS build", () => {
+    expect(globalsCss).toContain(':root[dir="rtl"] body');
+    expect(chromeCss).toContain('[dir="rtl"] .navLinks[data-section="transfers"]::before');
+    expect(pickerCss).toContain('[dir="rtl"] .option > svg:last-child');
+    expect(pickerCss).toContain('[dir="rtl"] .dialog[data-placement="end"]');
+    expect(bridgeCss).toContain('[dir="rtl"] .primary:hover:not(:disabled) > svg:last-child');
+    for (const css of [globalsCss, chromeCss, pickerCss, bridgeCss])
+      expect(css).not.toContain(":dir(");
   });
 
   it("moves dialog keyboard focus in the visible reading order", () => {
@@ -91,9 +101,9 @@ describe("right-to-left layout support", () => {
     expect(dialog).toContain("event.preventDefault();");
   });
 
-  it("covers both text directions in the read-only browser smoke", () => {
-    expect(smoke).toContain('document.documentElement.dir = "rtl"');
-    expect(smoke).toContain("Tab follows the visible RTL destination order");
-    expect(smoke).toContain("RTL activity has no horizontal overflow");
+  it("covers both text directions in the focused browser smoke", () => {
+    expect(browser).toContain('document.documentElement.dir = "rtl"');
+    expect(browser).toContain("Tab follows the visible RTL destination order");
+    expect(browser).toContain("RTL activity has no horizontal overflow");
   });
 });

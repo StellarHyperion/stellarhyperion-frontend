@@ -15,10 +15,7 @@ import {
   retainRecoveryAudit,
   type RecoveryAudit,
 } from "../../lib/checkpoint-reconciliation";
-import {
-  recoveryDiagnosticReadings,
-  recoveryLookupStatus,
-} from "../../lib/recovery-diagnostics";
+import { recoveryDiagnosticReadings, recoveryLookupStatus } from "../../lib/recovery-diagnostics";
 import { useMessages } from "../../lib/runtime-capabilities-context";
 import { RecoveryFixtureViewer } from "./RecoveryFixtureViewer";
 import styles from "./Bridge.module.css";

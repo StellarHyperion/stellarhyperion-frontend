@@ -346,7 +346,7 @@ body {
 }
 
 /* Mirror the ambient page gradients in a right-to-left layout. */
-:root:dir(rtl) body {
+:root[dir="rtl"] body {
   background-image:
     radial-gradient(
       ellipse at 96% 20%,

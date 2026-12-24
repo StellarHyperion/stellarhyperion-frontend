@@ -407,7 +407,7 @@
 .primary:hover:not(:disabled) > svg:last-child {
   transform: translate(2px, -2px);
 }
-:dir(rtl) .primary:hover:not(:disabled) > svg:last-child {
+[dir="rtl"] .primary:hover:not(:disabled) > svg:last-child {
   transform: translate(-2px, -2px);
 }
 @media (prefers-reduced-motion: no-preference) {
