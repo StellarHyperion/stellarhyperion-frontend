@@ -2275,13 +2275,18 @@ export function Bridge() {
           <span id="recipient-error" className="visuallyHidden" aria-live="polite">
             {recipientError}
           </span>
-          {recipientExample &&
-            RECIPIENT_FORMAT_EXAMPLES.map(({ format, example }) => (
-              <p key={format} id="recipient-format-example" className={styles.recipientExample}>
-                <span>{format} example. This is not your wallet:</span>
-                <code dir="ltr">{example}</code>
-              </p>
-            ))}
+          {recipientExample && (
+            <div id="recipient-format-example" className={styles.recipientExamples}>
+              {RECIPIENT_FORMAT_EXAMPLES.map(({ format, example }) => (
+                <p key={format} className={styles.recipientExample}>
+                  <span>
+                    {format} format example for {chain.name}. Not your wallet:
+                  </span>{" "}
+                  <code dir="ltr">{example}</code>
+                </p>
+              ))}
+            </div>
+          )}
           {recipientHint && (
             <p id="recipient-next" className={styles.reviewNote}>
               Enter a wallet address on {chain.name} to review the transfer.
