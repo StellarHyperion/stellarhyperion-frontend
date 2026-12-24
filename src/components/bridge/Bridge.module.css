@@ -358,6 +358,10 @@
 .recipientField input::placeholder {
   color: var(--text-secondary);
 }
+.recipientExamples {
+  display: grid;
+  gap: 4px;
+}
 .recipientExample {
   display: flex;
   flex-wrap: wrap;
