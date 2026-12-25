@@ -53,7 +53,7 @@
     "next": "^16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "viem": "^2.58.13"
+    "viem": "^2.58.14"
   },
   "overrides": {
     "cross-spawn": "7.1.1",
