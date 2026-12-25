@@ -63,6 +63,31 @@ describe("relay fee API", () => {
     },
   );
 
+  it("classifies a provider redirect landing on a non-quote page as incomplete", async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(
+        new Response("<!doctype html><title>Provider page not found</title>", { status: 200 }),
+      );
+    vi.stubGlobal("fetch", fetcher);
+
+    const response = await GET();
+    const body = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(body).toMatchObject({
+      error: "Relay gas pricing is unavailable. No transfer can be prepared.",
+      diagnostics: { provider: "axelar", estimateStatus: "incomplete" },
+    });
+    expect(body).not.toHaveProperty("amount");
+    expect(body).not.toHaveProperty("estimatedAmount");
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(fetcher).toHaveBeenCalledWith(
+      "https://testnet.api.gmp.axelarscan.io",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
   it("reports timestamped upstream fees as unavailable instead of accepting their amount", async () => {
     const request = vi.fn().mockResolvedValue(new Response(outOfRangeTimestamp, { status: 200 }));
     vi.stubGlobal("fetch", request);
