@@ -5,18 +5,63 @@ import { mountSkyFallback } from "./sky-fallback";
 import { decorativePointerBlocked, watchModalOpening } from "./pointer-gate";
 import styles from "./SkyScene.module.css";
 
+type SkyRendererState = "paused" | "pending" | "webgl" | "svg-fallback";
+
+type SkyDiagnostics = Readonly<{
+  renderer: SkyRendererState;
+}>;
+
+declare global {
+  interface Window {
+    __HYPERION_SKY_DIAGNOSTICS__?: SkyDiagnostics;
+  }
+}
+
+function publishSkyDiagnostics(
+  element: HTMLCanvasElement,
+  stage: HTMLElement,
+  renderer: SkyRendererState,
+) {
+  element.dataset.skyRenderer = renderer;
+  stage.dataset.skyRenderer = renderer;
+  const diagnostics: SkyDiagnostics = Object.freeze({ renderer });
+  window.__HYPERION_SKY_DIAGNOSTICS__ = diagnostics;
+  if (process.env.NODE_ENV !== "production") {
+    console.debug("[sky] renderer", renderer);
+  }
+}
+
+function clearSkyDiagnostics(element: HTMLCanvasElement, stage: HTMLElement) {
+  delete element.dataset.skyRenderer;
+  delete stage.dataset.skyRenderer;
+  delete window.__HYPERION_SKY_DIAGNOSTICS__;
+}
+
 export function SkyScene() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const fallback = useRef<SVGSVGElement>(null);
   const [paused, setPaused] = useState(false);
 
   useEffect(() => {
-    if (paused) return;
     const element = canvas.current;
     const overlay = fallback.current;
     const stage = element?.parentElement?.parentElement;
     if (!element || !overlay || !stage) return;
-    if (typeof IntersectionObserver === "undefined") return;
+
+    if (paused) {
+      publishSkyDiagnostics(element, stage, "paused");
+      return () => {
+        clearSkyDiagnostics(element, stage);
+      };
+    }
+
+    publishSkyDiagnostics(element, stage, "pending");
+    if (typeof IntersectionObserver === "undefined") {
+      publishSkyDiagnostics(element, stage, "svg-fallback");
+      return () => {
+        clearSkyDiagnostics(element, stage);
+      };
+    }
     const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
       ?.saveData;
     const abort = new AbortController();
@@ -25,8 +70,10 @@ export function SkyScene() {
     let pointer: PointerEvent | undefined;
     let defer: number | undefined;
     const startFallback = () => {
-      if (!stopFallback && !abort.signal.aborted && !element.dataset.ready)
+      if (!stopFallback && !abort.signal.aborted && !element.dataset.ready) {
+        publishSkyDiagnostics(element, stage, "svg-fallback");
         stopFallback = mountSkyFallback(stage, overlay, pointer);
+      }
     };
     const rememberPointer = (event: PointerEvent) => {
       if (element.dataset.ready) return;
@@ -56,7 +103,10 @@ export function SkyScene() {
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry?.isIntersecting) return;
       observer.disconnect();
-      if (saveData) return;
+      if (saveData) {
+        startFallback();
+        return;
+      }
       defer = window.setTimeout(() => {
         void import("./sky-renderer")
           .then(async ({ mountSky }) => {
@@ -69,6 +119,7 @@ export function SkyScene() {
                 stopFallback?.();
                 stopFallback = undefined;
                 pointer = undefined;
+                publishSkyDiagnostics(element, stage, "webgl");
               },
               () => pointer,
             );
@@ -87,6 +138,7 @@ export function SkyScene() {
       abort.abort();
       stopWebGl?.();
       stopFallback?.();
+      clearSkyDiagnostics(element, stage);
     };
   }, [paused]);
 
@@ -99,7 +151,9 @@ export function SkyScene() {
       <button
         className={styles.control}
         type="button"
-        onClick={() => setPaused((current) => !current)}
+        onClick={() => {
+          setPaused((current) => !current);
+        }}
       >
         {paused ? "Resume sky" : "Pause sky"}
       </button>

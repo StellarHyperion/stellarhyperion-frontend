@@ -1,0 +1,47 @@
+{
+  "schema": "mobile-text-scale-v1",
+  "description": "Stable fixtures for visual baseline checks of common mobile browser text scales. Used by scripts/browser-text-scale.mjs and the dev-ci-visual workflow. These fixtures are deterministic and never trigger live network transactions.",
+  "viewports": [
+    { "width": 390, "height": 844, "label": "iPhone mobile" },
+    { "width": 320, "height": 640, "label": "320 mobile" }
+  ],
+  "textScales": [
+    { "name": "ordinary", "rootFontSize": "100%", "description": "Default system text size" },
+    { "name": "enlarged", "rootFontSize": "200%", "description": "Enlarged system text size (common mobile accessibility setting)" }
+  ],
+  "criticalControls": [
+    { "label": "Bridge assets heading", "role": "heading", "name": "Bridge assets" },
+    { "label": "Amount to send input", "role": "textbox", "name": "Amount to send" },
+    { "label": "Choose source token button", "role": "button", "name": "Choose source token", "exact": true },
+    { "label": "Choose destination network and token button", "role": "button", "name": "Choose destination network and token" },
+    { "label": "Connect Stellar wallet button", "role": "button", "name": "Connect Stellar wallet", "exact": true }
+  ],
+  "errorStates": [
+    { "label": "Transfer recovery dialog", "role": "dialog", "name": "Check your transfer" },
+    { "label": "Wallet portfolio dialog", "role": "dialog", "name": "Wallet portfolio" }
+  ],
+  "routes": {
+    "mockRpc": {
+      "method": "getNetwork",
+      "result": {
+        "friendbotUrl": "https://friendbot.stellar.org/",
+        "passphrase": "Test SDF Network ; September 2015",
+        "protocolVersion": 23
+      }
+    },
+    "mockAssets": {
+      "path": "/assets",
+      "records": [
+        { "asset_code": "USDC", "asset_issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" },
+        { "asset_code": "XLM", "asset_issuer": "native" }
+      ]
+    }
+  },
+  "assertions": [
+    "No horizontal overflow at any viewport/text-scale combination",
+    "Critical controls remain visible at ordinary and enlarged text scales",
+    "Dialog close controls remain within the viewport at enlarged text scale",
+    "Touch targets stay at or above the 44px minimum at enlarged text scale",
+    "Long amounts do not overlap token selectors at enlarged text scale"
+  ]
+}
