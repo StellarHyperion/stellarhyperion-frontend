@@ -64,11 +64,15 @@ describe("relay fee API", () => {
   );
 
   it("classifies a provider redirect landing on a non-quote page as incomplete", async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValue(
-        new Response("<!doctype html><title>Provider page not found</title>", { status: 200 }),
-      );
+    const landingPage = new Response("<!doctype html><title>Provider page not found</title>", {
+      status: 200,
+      headers: { "Content-Type": "text/html" },
+    });
+    Object.defineProperties(landingPage, {
+      redirected: { value: true },
+      url: { value: "https://provider.example/not-found" },
+    });
+    const fetcher = vi.fn().mockResolvedValue(landingPage);
     vi.stubGlobal("fetch", fetcher);
 
     const response = await GET();
