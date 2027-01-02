@@ -368,6 +368,24 @@
 .recipientField input {
   direction: ltr;
   unicode-bidi: isolate;
+.recipientExamples {
+  display: grid;
+  gap: 4px;
+}
+.recipientExample {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+.recipientExample code {
+  font-family: var(--face-mono);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 .assetPanel[data-invalid="true"],
 .recipientField input[aria-invalid="true"] {
