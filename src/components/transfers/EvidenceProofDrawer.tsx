@@ -68,7 +68,7 @@ export function EvidenceProofDrawer({ transfer }: { readonly transfer: Formatted
       <dl className={styles.references}>
         <div>
           <dt>Source transaction</dt>
-          <dd>
+          <dd dir="ltr">
             {sourceHash ? (
               <CopyableIdentifier value={sourceHash} label="source transaction" />
             ) : (
@@ -78,7 +78,7 @@ export function EvidenceProofDrawer({ transfer }: { readonly transfer: Formatted
         </div>
         <div>
           <dt>Source block / ledger</dt>
-          <dd>
+          <dd dir="ltr">
             {/^[0-9]{1,20}$/.test(transfer.origin.block) ? transfer.origin.block : "Unavailable"}
           </dd>
         </div>
@@ -130,7 +130,7 @@ export function EvidenceProofDrawer({ transfer }: { readonly transfer: Formatted
             {references.map(([label, value]) => (
               <div key={label}>
                 <dt>{label}</dt>
-                <dd>
+                <dd dir="ltr">
                   {value ? (
                     <CopyableIdentifier
                       value={value}

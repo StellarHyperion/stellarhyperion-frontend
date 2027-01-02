@@ -148,11 +148,17 @@ export default function WalletActivity({
                   const txUrl = getExplorerUrl("stellar-testnet", "tx", hash);
                   return txUrl ? (
                     <a href={txUrl} target="_blank" rel="noreferrer">
-                      {title} <span className="mono">{shortenTxHash(hash)}</span>
+                      {title}{" "}
+                      <span className="mono" dir="ltr">
+                        {shortenTxHash(hash)}
+                      </span>
                     </a>
                   ) : (
                     <span>
-                      {title} <span className="mono">{shortenTxHash(hash)}</span>
+                      {title}{" "}
+                      <span className="mono" dir="ltr">
+                        {shortenTxHash(hash)}
+                      </span>
                     </span>
                   );
                 })()

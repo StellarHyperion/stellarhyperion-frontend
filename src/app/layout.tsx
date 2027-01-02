@@ -40,6 +40,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
+      dir="ltr"
       data-theme="dark"
       data-scroll-behavior="smooth"
       className={`${archivo.variable} ${plexMono.variable}`}
