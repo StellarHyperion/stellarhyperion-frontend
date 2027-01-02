@@ -345,6 +345,21 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Mirror the ambient page gradients in a right-to-left layout. */
+:root[dir="rtl"] body {
+  background-image:
+    radial-gradient(
+      ellipse at 96% 20%,
+      color-mix(in srgb, var(--leg-origin) 7%, transparent),
+      transparent 45%
+    ),
+    radial-gradient(
+      ellipse at 5% 45%,
+      color-mix(in srgb, var(--leg-destination) 7%, transparent),
+      transparent 48%
+    );
+}
+
 :where(main, section, article, aside, form, fieldset, dialog) {
   min-inline-size: 0;
 }
@@ -352,6 +367,12 @@ body {
 :where(code, pre, kbd, samp) {
   max-inline-size: 100%;
   overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
+
+/* Hash, address and exact-amount values keep their character order in either direction. */
+:where([dir="ltr"]) {
+  unicode-bidi: isolate;
 }
 
 h1,
@@ -550,8 +571,8 @@ a:hover {
  */
 .skipLink {
   position: absolute;
-  left: var(--space-3);
-  top: var(--space-3);
+  inset-inline-start: var(--space-3);
+  inset-block-start: var(--space-3);
   z-index: 50;
   transform: translateY(calc(-100% - var(--space-5)));
   padding: var(--space-2) var(--space-4);

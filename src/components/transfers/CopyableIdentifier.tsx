@@ -39,7 +39,7 @@ export function CopyableIdentifier({ value, label, note }: CopyableIdentifierPro
   return (
     <div data-copyable-identifier={label}>
       {note && <p>{note}</p>}
-      <code className="mono" style={{ overflowWrap: "anywhere", userSelect: "all" }}>
+      <code className="mono" dir="ltr" style={{ overflowWrap: "anywhere", userSelect: "all" }}>
         {value}
       </code>{" "}
       <button

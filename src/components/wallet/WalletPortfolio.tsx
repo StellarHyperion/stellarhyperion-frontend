@@ -14,10 +14,8 @@ import {
 import styles from "./WalletPortfolio.module.css";
 
 const hiddenValue = "••••••";
-const OFFLINE_ERROR_MESSAGE =
-  "Network unavailable while offline. Check your connection and retry.";
-const NETWORK_ERROR_MESSAGE =
-  "Network unavailable. Wallet balances couldn't be loaded.";
+const OFFLINE_ERROR_MESSAGE = "Network unavailable while offline. Check your connection and retry.";
+const NETWORK_ERROR_MESSAGE = "Network unavailable. Wallet balances couldn't be loaded.";
 
 function formatRefreshedAt(timestamp: number): string {
   return new Date(timestamp).toLocaleTimeString([], {
@@ -118,7 +116,7 @@ export default function WalletPortfolio({
               {hidden ? (
                 <span aria-label="Hidden balance">{hiddenValue}</span>
               ) : (
-                formatUnits(data.valuedTotal, 7)
+                <bdi dir="ltr">{formatUnits(data.valuedTotal, 7)}</bdi>
               )}{" "}
               <small>testnet USDC</small>
             </strong>
@@ -183,23 +181,26 @@ export default function WalletPortfolio({
                 {asset.issuer ? (
                   <details className={styles.issuerDisclosure}>
                     <summary>
-                      Issuer: {asset.issuer.slice(0, 6)}…{asset.issuer.slice(-4)}
+                      Issuer:{" "}
+                      <bdi dir="ltr">
+                        {asset.issuer.slice(0, 6)}…{asset.issuer.slice(-4)}
+                      </bdi>
                     </summary>
-                    <code>{asset.issuer}</code>
+                    <code dir="ltr">{asset.issuer}</code>
                   </details>
                 ) : (
                   <span>Stellar</span>
                 )}
               </div>
               <div>
-                <strong>
+                <strong dir="ltr">
                   {hidden ? (
                     <span aria-label="Hidden balance">{hiddenValue}</span>
                   ) : (
                     formatUnits(balance, 7)
                   )}
                 </strong>
-                <span>
+                <span dir="ltr">
                   {hidden ? (
                     <span aria-label="Hidden value">{hiddenValue}</span>
                   ) : value === null ? (

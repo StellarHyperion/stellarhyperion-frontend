@@ -277,7 +277,7 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
           </button>
         </div>
         <h1 className="display">Public transfer receipt</h1>
-        <p className="mono" style={{ overflowWrap: "anywhere", userSelect: "text" }}>
+        <p className="mono" dir="ltr" style={{ overflowWrap: "anywhere", userSelect: "text" }}>
           {txHash}
         </p>
         {(loading || refreshing) && <p role="status">Checking fresh chain and indexer status...</p>}
@@ -453,12 +453,14 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
             </p>
             <p style={{ overflowWrap: "anywhere" }}>
               Destination token:{" "}
-              {formatTokenIdentity(
-                record.destination.token,
-                record.destination.symbol,
-                record.destination.decimals,
-                record.destination.representation,
-              )}
+              <bdi dir="ltr">
+                {formatTokenIdentity(
+                  record.destination.token,
+                  record.destination.symbol,
+                  record.destination.decimals,
+                  record.destination.representation,
+                )}
+              </bdi>
             </p>
             <dl className={styles.amounts} aria-label="Transfer amounts">
               <div>
@@ -504,9 +506,11 @@ function TransferDetailContent({ txHash, backHref }: { txHash: string; backHref:
             </p>
             <p style={{ overflowWrap: "anywhere" }}>
               Recipient:{" "}
-              {record.destination.recipient.trim()
-                ? record.destination.recipient.trim()
-                : "Unavailable"}
+              <bdi dir="ltr">
+                {record.destination.recipient.trim()
+                  ? record.destination.recipient.trim()
+                  : "Unavailable"}
+              </bdi>
             </p>
             {record.proofRevision && record.proofRevision.status !== "valid" && (
               <section aria-label="Proof revision notice">
