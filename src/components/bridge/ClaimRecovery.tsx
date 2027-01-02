@@ -539,7 +539,9 @@ export function ClaimRecovery() {
             <p role="status" className={styles.reviewNote}>
               Settlement is unresolved. Check its outcome before requesting another signature.
             </p>
-            <p className={styles.address}>Signed source hash: {checkpoint.txHash}</p>
+            <p className={styles.address}>
+              Signed source hash: <bdi dir="ltr">{checkpoint.txHash}</bdi>
+            </p>
             <p className={styles.reviewNote}>
               Saved claim deployment:{" "}
               {checkpoint.deploymentHash
@@ -552,8 +554,9 @@ export function ClaimRecovery() {
             </p>
             {claimSettlementIdentities(checkpoint).map((claim) => (
               <p className={styles.address} key={claim.claimId}>
-                Claim {claim.claimId}: {claim.amount} base units of {claim.token}, recipient{" "}
-                {claim.recipient}
+                Claim <bdi dir="ltr">{claim.claimId}</bdi>: <bdi dir="ltr">{claim.amount}</bdi> base
+                units of <bdi dir="ltr">{claim.token}</bdi>, recipient{" "}
+                <bdi dir="ltr">{claim.recipient}</bdi>
               </p>
             ))}
             <button
@@ -703,14 +706,16 @@ export function ClaimRecovery() {
               {claims.map((claim) => (
                 <li key={claim.id.toString()}>
                   <p className={styles.address}>
-                    Claim {claim.id.toString()} recipient:{" "}
+                    Claim <bdi dir="ltr">{claim.id.toString()}</bdi> recipient:{" "}
                     <CopyableAddress value={claim.recipient} label="claim recipient" />
                   </p>
                   <p>
                     Amount:{" "}
-                    {claim.token === TESTNET.token
-                      ? `${formatUnits(claim.amount, 7)} USDC`
-                      : `${claim.amount} base units of ${claim.token}`}
+                    <bdi dir="ltr">
+                      {claim.token === TESTNET.token
+                        ? `${formatUnits(claim.amount, 7)} USDC`
+                        : `${claim.amount} base units of ${claim.token}`}
+                    </bdi>
                   </p>
                   <p>Status: {claim.settled ? "settled on chain" : "parked"}</p>
                   <p>Recorded entitlement does not establish the currently withdrawable amount.</p>
@@ -724,11 +729,15 @@ export function ClaimRecovery() {
                   <p>{claim.custody.reason}</p>
                   <p>
                     Source transfer:{" "}
-                    {claim.sourceTxHash ?? "unknown (not supplied by the contract)"}
+                    <bdi dir="ltr">
+                      {claim.sourceTxHash ?? "unknown (not supplied by the contract)"}
+                    </bdi>
                   </p>
                   <p>
                     Source association:{" "}
-                    {claim.sourceTransferId ?? "unknown (not supplied by the contract)"}
+                    <bdi dir="ltr">
+                      {claim.sourceTransferId ?? "unknown (not supplied by the contract)"}
+                    </bdi>
                   </p>
                   <p className={styles.address}>
                     Verified router:{" "}

@@ -31,6 +31,7 @@
     "check": "npm run fmt:check && npm run house && npm run contrast && npm run test && npm run lint && npm run typecheck && npm run build",
     "test:browser": "node scripts/browser-smoke.mjs",
     "test:browser:activity": "node scripts/browser-activity-smoke.mjs",
+    "test:browser:rtl": "node scripts/browser-rtl.mjs",
     "test:browser:faults": "node scripts/browser-fault-harness.mjs",
     "test:browser:sky": "node scripts/browser-sky.mjs",
     "test:browser:sky-assets": "node scripts/browser-sky-assets.mjs",
